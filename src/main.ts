@@ -1538,6 +1538,33 @@ for (const el of [drawer, $('panel')]) {
 }
 drawer.querySelector<HTMLElement>('.drawer-lip')!.onclick = () => setDrawer(!drawer.classList.contains('open'));
 
+// The toolbar grows and shrinks smoothly whenever its height changes, whatever the cause (going
+// out to the table or back, controls coming and going, rows wrapping as the window narrows).
+// Its height follows what is in it, which CSS cannot animate, so: check it once a frame (after
+// the frame's own drawing, before anything is shown) and animate each change from the old
+// height to the new. A change during an animation is caught when it ends and animated from
+// there. The grid below fills what is left each frame, so it follows along.
+{
+  const panel = $('panel');
+  let shown = panel.offsetHeight, moving = false;
+  const watch = () => {
+    requestAnimationFrame(watch);
+    if (moving) return;
+    const h = panel.offsetHeight;
+    if (h === shown) return;
+    const from = shown;
+    shown = h;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
+    moving = true;
+    panel.style.overflow = 'hidden'; // a wrapped row shows only as the toolbar opens up to it
+    const a = panel.animate([{ height: `${from}px` }, { height: `${h}px` }], { duration: 260, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)' });
+    const done = () => { moving = false; panel.style.overflow = ''; };
+    a.onfinish = done;
+    a.oncancel = done;
+  };
+  window.setTimeout(() => requestAnimationFrame(watch)); // queued after the main frame, so it runs after it
+}
+
 function renderShelf() {
   shelfEl.replaceChildren();
   shelf.fabrics.forEach((f, i) => {
