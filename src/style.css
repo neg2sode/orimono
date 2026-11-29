@@ -191,11 +191,13 @@ button:focus:not(:focus-visible) { outline: none; }
 /* The shelf is a wooden drawer built into the top of the toolbar: shut, only its front edge and
    brass handle show (on the table, always, empty or not); pulled out, it sits above the toolbar
    and both stay in view. It is deep (220 px inside) to leave room for what it will hold later. */
-#drawer { display: none; flex-direction: column; justify-content: flex-end; flex: none; height: 0; overflow: hidden; transition: height 0.3s cubic-bezier(0.3, 0.8, 0.3, 1);
+#drawer { display: flex; flex-direction: column; justify-content: flex-end; flex: none; height: 0; overflow: hidden; transition: height 0.3s cubic-bezier(0.3, 0.8, 0.3, 1);
   background: #17110c; }
-body.at-table #drawer { display: flex; }
 body.at-table #drawer { height: 13px; }
 body.at-table #drawer.open { height: 233px; }
+/* Among the threads the drawer is there but 0 high, so it slides in (shut or open, as it was
+   left) when the table opens, and slides away the moment the way back in begins. */
+body.at-table #drawer.leaving { height: 0; }
 #shelf { flex: none; display: flex; align-items: center; gap: 10px; height: 220px; padding: 0 22px; overflow-x: auto; overflow-y: hidden;
   background:
     repeating-linear-gradient(92deg, #0000 0 17px, #00000026 17px 18px, #0000 18px 43px, #ffffff07 43px 44px),

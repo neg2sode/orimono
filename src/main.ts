@@ -1491,8 +1491,8 @@ function dropPlace(clientX: number, clientY: number, skip?: HTMLElement) {
   const pic = mark?.querySelector<HTMLElement>('.card-pic');
   return { to, mark: mark && pic ? { left: mark.offsetLeft + (at ? 0 : mark.offsetWidth), top: mark.offsetTop + pic.offsetTop, height: pic.offsetHeight } : null };
 }
-// The shelf is a drawer above the toolbar: out of sight until a fabric is picked up, when it
-// pulled out on purpose. Once something is in it, its lip shows at the top edge.
+// The shelf is a drawer above the toolbar, on the table only: shut, its edge with the handle
+// shows (empty or not); pulled out, it sits above the toolbar.
 const drawer = $('drawer');
 let drawerTimer = 0;
 function openDrawer(on: boolean, after = 0) {
@@ -1821,6 +1821,10 @@ function ontoCloth(pic: HTMLElement) {
   return `translate(${b.left - a.left - x0 * sx}px, ${b.top - a.top - L.top * sy}px) scale(${sx}, ${sy})`;
 }
 
+// While the grid dives into its card or out of it, it keeps one size: the drawer and the
+// toolbar slide in or out at the same time, and the dive is aimed at a grid of that size.
+let diveSize: { w: number; h: number } | null = null;
+
 /** Zoom out: the grid shrinks into its card on the table (the dive, the other way round). */
 function openTable() {
   if (tableOpen || tableBusy || sliding || fibre || diving()) return;
@@ -1830,6 +1834,7 @@ function openTable() {
   seen = true;
   save();
   tableOpen = tableBusy = true;
+  diveSize = { w: stage.clientWidth, h: stage.clientHeight }; // as it is now, before the drawer comes
   tableSel = cur;
   table.hidden = false;
   renderTable();
@@ -1841,6 +1846,7 @@ function openTable() {
   canvas.style.zIndex = '3';
   const done = () => {
     canvas.style.visibility = 'hidden';
+    diveSize = null;
     tableBusy = false;
     updateLevel();
   };
@@ -1855,17 +1861,17 @@ function closeTable(i: number) {
   if (!tableOpen || tableBusy) return;
   tableBusy = true;
   switchTo(i);
-  // The drawer belongs to the table: it goes the moment the way in begins, not on arrival.
-  // (The table is nudged so the fabrics stay where they were as the room above them opens.)
-  const lift = drawer.offsetHeight;
-  drawer.style.display = 'none';
-  table.scrollTop = Math.max(0, table.scrollTop - lift);
+  // The drawer belongs to the table: it slides away the moment the way in begins, not on
+  // arrival. (The grid and its card both sit below it, so they move up together.)
+  drawer.classList.add('leaving');
+  diveSize = { w: stage.clientWidth, h: stage.clientHeight + drawer.offsetHeight }; // as it will be, with the drawer gone
   const pic = cardEls()[cur].querySelector<HTMLElement>('.card-pic')!;
   tick(); // draw the fabric (and lay it out) before it shows
   const from = ontoCloth(pic);
   canvas.style.visibility = '';
   const done = () => {
-    drawer.style.display = '';
+    drawer.classList.remove('leaving');
+    diveSize = null;
     table.hidden = true;
     tableOpen = tableBusy = false;
     canvas.style.zIndex = '';
@@ -2233,7 +2239,7 @@ function tick() {
     zoomU = zoomGoal > zoomU ? Math.min(1, zoomU + step) : Math.max(0, zoomU - step);
     if (zoomU === 0) fibre = null;
   }
-  layout = computeLayout(p, stage.clientWidth, stage.clientHeight, stripAnchor?.colW ?? touchColW ?? undefined,
+  layout = computeLayout(p, diveSize?.w ?? stage.clientWidth, diveSize?.h ?? stage.clientHeight, stripAnchor?.colW ?? touchColW ?? undefined,
     fibre ? { region: fibre.region, u: ease(zoomU) } : undefined);
   if (stripAnchor && !gesture) view.hover = hitTest(layout, p, stripAnchor.x, stripAnchor.y);
   const cell = threadSeconds(scheduler.bpm?.() ?? projectBpm);
