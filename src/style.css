@@ -17,6 +17,12 @@
   color: var(--text);
   background: var(--bg);
 }
+/* Orimono is dark in every scheme, so this block repeats the palette's base and changes nothing on screen.
+   It is here as a sign: tools that look for a dark-mode block before painting their own dark (Noir, among
+   others) find one, and step aside. */
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #191919; --panel: #242424; background: var(--bg); }
+}
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 html { touch-action: manipulation; } /* two quick taps on a phone stay two taps: no double-tap zoom (pinch still works) */

@@ -3,10 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- The page is dark by design: tell the browser, and darkening extensions, to leave it as it is. -->
+    <!-- The page is dark by design, in every scheme: tell the browser, and darkening extensions, to leave it as it is.
+         Dark Reader: its documented lock. It can stay put (not only in night mode) because there is no light page
+         here for anyone to want darkened. Noir and others have no lock, so they get every standard sign instead:
+         the colour-scheme metas, a real prefers-color-scheme: dark block in style.css, and a dark first paint. -->
     <meta name="color-scheme" content="dark" />
+    <meta name="supported-color-schemes" content="dark" />
     <meta name="theme-color" content="#242424" />
     <meta name="darkreader-lock" />
+    <style>
+      /* Dark before the stylesheet arrives: no white frame for a person, or an extension, to see. */
+      html { background: #191919; color-scheme: dark; }
+      @media (prefers-color-scheme: dark) { html { background: #191919; } }
+    </style>
     <title>Orimono</title>
   </head>
   <body>
