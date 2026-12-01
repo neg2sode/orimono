@@ -359,21 +359,30 @@ if (welcoming) {
   $('welcome').hidden = false;
   $('welcome-play').onclick = togglePlay;
   // Play is what the welcome is for (on a first visit, or opening a friend's link): a press
-  // outside the card does not put it away, it only nudges Play. Putting it away takes a
-  // deliberate Skip (or Esc). A press must start and end outside the card to count as outside.
+  // outside the card, or Esc, nudges Play. Only someone who really means it gets past without
+  // playing: three of those in a row, each soon after the last, put it away. (Until 1 Dec 2026
+  // a small Skip, or a single Esc, put it away.) A press must start and end outside the card to
+  // count as outside; a press on the card breaks the run.
   const welcome = $('welcome');
   let downOutside = false;
-  welcome.addEventListener('pointerdown', (e) => { downOutside = e.target === e.currentTarget; });
+  welcome.addEventListener('pointerdown', (e) => { downOutside = e.target === e.currentTarget; if (!downOutside) insist = 0; });
   welcome.addEventListener('click', (e) => {
-    if (e.target === e.currentTarget && downOutside) {
-      const play = $('welcome-play');
-      play.classList.remove('nudge');
-      void play.offsetWidth; // restart the nudge
-      play.classList.add('nudge');
-    }
+    if (e.target === e.currentTarget && downOutside) nudgePlay();
     downOutside = false;
   });
-  $('welcome-skip').onclick = () => closeWelcome(false);
+}
+/** Play gives a little bounce. The third time in a row (each within 1.5 s of the last), the
+ * welcome is put away without playing. */
+let insist = 0, insistAt = 0;
+function nudgePlay() {
+  const now = performance.now();
+  insist = now - insistAt < 1500 ? insist + 1 : 1;
+  insistAt = now;
+  if (insist >= 3) { insist = 0; return closeWelcome(false); }
+  const play = $('welcome-play');
+  play.classList.remove('nudge');
+  void play.offsetWidth; // restart the nudge
+  play.classList.add('nudge');
 }
 
 // If Play is on but the browser has not let the sound start (or the sounds never loaded), say
@@ -2356,7 +2365,7 @@ window.addEventListener('keydown', (e) => {
   if (el.tagName === 'INPUT' && el.type !== 'range') return; // typing; a fader still lets Space play
   if (el.type === 'range' && e.code !== 'Space') return;
   if ($<HTMLDialogElement>('credits').open || $<HTMLDialogElement>('ask').open) return;
-  if (welcoming && e.key === 'Escape') return closeWelcome(false);
+  if (welcoming && e.key === 'Escape') return nudgePlay();
   const mod = e.metaKey || e.ctrlKey;
   if (mod && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); return saveProjectFile(); }
   if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); return chooseProjectFile(); }
