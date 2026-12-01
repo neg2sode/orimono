@@ -199,11 +199,11 @@ button:focus:not(:focus-visible) { outline: none; }
    and both stay in view. It is deep (220 px inside) to leave room for what it will hold later. */
 #drawer { display: flex; flex-direction: column; justify-content: flex-end; flex: none; height: 0; overflow: hidden; transition: height 0.3s cubic-bezier(0.3, 0.8, 0.3, 1);
   background: #17110c; }
-body.at-table #drawer { height: 18px; }
-body.at-table #drawer.open { height: 238px; }
+body.at-table #drawer { height: 13px; }
+body.at-table #drawer.open { height: 233px; }
 /* A fabric let go over the shut drawer goes in: the drawer gulps (opens a crack and shuts). */
 body.at-table #drawer.gulp { animation: gulp 0.45s cubic-bezier(0.3, 0.8, 0.3, 1); }
-@keyframes gulp { 40% { height: 34px; } }
+@keyframes gulp { 40% { height: 29px; } }
 /* Among the threads the drawer is there but 0 high, so it slides in (shut or open, as it was
    left) when the table opens, and slides away the moment the way back in begins. */
 body.at-table #drawer.leaving { height: 0; }
@@ -212,12 +212,12 @@ body.at-table #drawer.leaving { height: 0; }
     repeating-linear-gradient(92deg, #0000 0 17px, #00000026 17px 18px, #0000 18px 43px, #ffffff07 43px 44px),
     linear-gradient(#241a11, #2c2015);
   box-shadow: inset 0 12px 16px -8px #000d, inset 12px 0 14px -10px #000a, inset -12px 0 14px -10px #000a; }
-.drawer-lip { flex: none; height: 18px; display: flex; justify-content: center; align-items: center; cursor: pointer;
+.drawer-lip { flex: none; height: 13px; display: flex; justify-content: center; align-items: center; cursor: pointer;
   background:
     repeating-linear-gradient(90.6deg, #0000 0 31px, #00000030 31px 32px, #0000 32px 77px, #ffffff0d 77px 78px),
     linear-gradient(#6b4a2d, #4d341f);
   border-top: 1px solid #8a6540; border-bottom: 1px solid #1a110a; }
-.drawer-lip i { width: 92px; height: 9px; border-radius: 4.5px; background: linear-gradient(#e6c887, #9a7636); box-shadow: 0 1px 2px #000a, inset 0 1px 0 #fff5; }
+.drawer-lip i { width: 132px; height: 6px; border-radius: 3px; background: linear-gradient(#e6c887, #9a7636); box-shadow: 0 1px 2px #000a, inset 0 1px 0 #fff5; }
 .drawer-lip:hover i { background: linear-gradient(#f3dca4, #b08a44); }
 #drawer.over #shelf { box-shadow: inset 0 12px 16px -8px #000d, inset 0 0 0 2px var(--accent); }
 #drawer.over .drawer-lip i { background: linear-gradient(#fff3cf, #dba868); }
@@ -309,34 +309,35 @@ body.at-table #drawer.leaving { height: 0; }
   .zoom-grid button { min-height: 40px; }
 }
 
-/* On the table the thread tools make way for the bin. A fabric is deleted by dragging it in:
-   while one is carried the bin wakes (its lid lifts), held over it the lid opens, and let go the
-   bin asks right there, under itself, with a picture of what would go. */
-#bin-wrap { display: none; position: relative; }
-body.at-table #bin-wrap { display: flex; }
+/* On the table the thread tools have nothing to replace them. The bin is not in the toolbar: a
+   large circle rises in the bottom-right corner only while a fabric is carried. Held over it, it
+   lights and its lid opens; let go there, it stays and asks right above itself, with a picture
+   of what would go. */
 body.at-table .thread-tool { display: none; }
-#bin { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; transition: border-color 0.15s, color 0.15s, background 0.15s; }
-#bin svg { width: 18px; height: 18px; overflow: visible; }
-#bin path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-#bin .bin-lid { transform-origin: 20px 6.5px; transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
-body.carrying #bin { border-color: var(--secondary); border-style: dashed; }
-body.carrying #bin .bin-lid { transform: rotate(14deg) translateY(-1px); }
-body.carrying #bin.over, #bin.over, #bin.on { border-color: var(--warn); border-style: solid; color: var(--warn); background: #e1707c14; }
+#bin-wrap { position: fixed; right: calc(22px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 55; width: 76px; height: 76px; pointer-events: none; }
+#bin { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; color: var(--text);
+  background: var(--panel); border: 1.5px dashed var(--secondary); box-shadow: 0 6px 20px #000a;
+  opacity: 0; transform: scale(0.4) translateY(30px);
+  transition: opacity 0.18s, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), border-color 0.15s, color 0.15s, background 0.15s; }
+body.at-table.carrying #bin, #bin-wrap.asking #bin { opacity: 1; transform: none; }
+#bin svg { width: 32px; height: 32px; overflow: visible; }
+#bin path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#bin .bin-lid { transform-origin: 20px 6.5px; transform: rotate(10deg) translateY(-1px); transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+#bin.over, #bin-wrap.asking #bin { border-color: var(--warn); border-style: solid; color: var(--warn); background: #2b2020; }
+#bin.over { transform: scale(1.12); }
 #bin.over .bin-lid { transform: rotate(38deg) translate(1px, -2px); }
 #bin.no { animation: bin-no 0.35s; }
-@keyframes bin-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+@keyframes bin-no { 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
 #bin-pop {
-  position: absolute; top: calc(100% + 8px); left: 0; z-index: 25; width: 220px;
+  position: absolute; bottom: calc(100% + 12px); right: 0; width: 220px; pointer-events: auto;
   background: var(--panel); border: 1px solid #00000060; border-radius: 8px; box-shadow: 0 6px 18px #0008;
   padding: 10px 12px; font-size: 13px;
 }
 #bin-pop[hidden] { display: none; }
 #bin-pop canvas { display: block; max-width: 100%; margin-bottom: 8px; outline: 1px solid #ffffff24; outline-offset: -1px; }
-#bin-pop canvas[hidden] { display: none; }
 #bin-pop p { margin: 0; line-height: 1.4; }
 #bin-pop small { color: var(--secondary); }
 #bin-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
-#bin-btns[hidden] { display: none; }
 .card.doomed, .stored.doomed { opacity: 0.3; }
 @media (prefers-reduced-motion: reduce) { #bin .bin-lid { transition: none; } #bin.no { animation: none; } }
 

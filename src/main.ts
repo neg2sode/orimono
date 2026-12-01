@@ -1500,8 +1500,8 @@ function openDrawer(on: boolean, after = 0) {
 const overShelf = (clientY: number) => clientY < drawer.getBoundingClientRect().bottom + (drawer.classList.contains('open') ? 0 : 10);
 /** Over the bin, with a little room around it. */
 const overBin = (x: number, y: number) => {
-  const b = $('bin').getBoundingClientRect();
-  return tableOpen && b.width > 0 && x > b.left - 10 && x < b.right + 10 && y > b.top - 10 && y < b.bottom + 10;
+  const b = $('bin-wrap').getBoundingClientRect(); // the circle's place, whether it has risen yet or not
+  return tableOpen && Math.hypot(x - (b.left + b.width / 2), y - (b.top + b.height / 2)) < b.width / 2 + 16;
 };
 /** Where a carried fabric is: over the drawer, over the bin, or over the table. */
 const dropTarget = (x: number, y: number) => (overShelf(y) ? 'drawer' : overBin(x, y) ? 'bin' : 'table');
@@ -1826,56 +1826,39 @@ function dragCard(card: HTMLElement, i: number) {
 
 // ---------------------------------------------------------------- fabrics: the bin
 
-// On the table the bin stands in the toolbar. A fabric (from the table or the drawer) let go
-// over it is not gone yet: the bin asks, right under itself, with a picture of the fabric, which
-// waits faint in its place meanwhile. A press anywhere else, or Esc, keeps it. Pressed on its
-// own, the bin asks about the picked fabric, or says how it is used.
+// On the table the bin rises in the bottom-right corner only while a fabric (from the table or
+// the drawer) is carried. Let go over it, the fabric is not gone yet: the bin stays and asks,
+// right above itself, with a picture of the fabric, which waits faint in its place meanwhile. A
+// press anywhere else, or Esc, keeps it. The Delete key brings it up for the picked fabric.
 let doomed: Item | Stored | null = null; // what the bin is asking about
-let binTimer = 0;
 const binPop = $('bin-pop');
 function closeBin() {
-  window.clearTimeout(binTimer);
   if (binPop.hidden) return;
   binPop.hidden = true;
-  $('bin').classList.remove('on');
+  $('bin-wrap').classList.remove('asking');
   if (doomed) { doomed = null; if (tableOpen && !tableBusy) renderTable(); }
 }
 function askBin(what: Item | Stored | null, byKey = false) {
   closeBin();
+  if (!what) return;
   const bin = $('bin');
-  const onTable = !!what && 'history' in what;
+  const onTable = 'history' in what;
   if (onTable && items.length < 2) { bin.classList.remove('no'); void bin.offsetWidth; bin.classList.add('no'); return; }
-  const pic = $<HTMLCanvasElement>('bin-pic'), text = $('bin-text');
-  pic.hidden = !what;
-  $('bin-btns').hidden = !what;
-  if (!what) {
-    text.textContent = 'Drag a fabric here to delete it.';
-    binTimer = window.setTimeout(closeBin, 2600);
-  } else {
-    const p = onTable ? (what as Item).history.current : (what as Stored).pattern;
-    const w = Math.max(24, Math.min(196, p.threads.length * 6)), h = 44;
-    pic.style.width = `${w}px`;
-    pic.style.height = `${h}px`;
-    drawCloth(pic, p, w, h);
-    text.innerHTML = onTable
-      ? `Delete fabric ${items.indexOf(what as Item) + 1}?<br /><small>It can't be brought back.</small>`
-      : `Delete it from the drawer?<br /><small>It can't be brought back.</small>`;
-  }
+  const pic = $<HTMLCanvasElement>('bin-pic');
+  const p = onTable ? what.history.current : what.pattern;
+  const w = Math.max(24, Math.min(196, p.threads.length * 6)), h = 44;
+  pic.style.width = `${w}px`;
+  pic.style.height = `${h}px`;
+  drawCloth(pic, p, w, h);
+  $('bin-text').innerHTML = onTable
+    ? `Delete fabric ${items.indexOf(what) + 1}?<br /><small>It can't be brought back.</small>`
+    : `Delete it from the drawer?<br /><small>It can't be brought back.</small>`;
   doomed = what;
-  binPop.style.left = '0px';
   binPop.hidden = false;
-  bin.classList.toggle('on', !!what);
-  // Keep it inside the window on a narrow screen.
-  const r = binPop.getBoundingClientRect(), room = window.innerWidth - 8;
-  if (r.right > room) binPop.style.left = `${room - r.right}px`;
+  $('bin-wrap').classList.add('asking');
   renderTable();
-  if (what && byKey) $('bin-keep').focus({ preventScroll: true }); // from the keyboard, the keys go to Keep / Delete
+  if (byKey) $('bin-keep').focus({ preventScroll: true }); // from the keyboard, the keys go to Keep / Delete
 }
-$('bin').onclick = (e) => {
-  e.stopPropagation();
-  if (!binPop.hidden) return closeBin();
-  askBin(shelfSel >= 0 ? shelf.fabrics[shelfSel] : tableSel >= 0 ? items[tableSel] : null);
-};
 $('bin').addEventListener('animationend', () => $('bin').classList.remove('no'));
 $('bin-keep').onclick = closeBin;
 $('bin-yes').onclick = () => {
@@ -1887,7 +1870,7 @@ $('bin-yes').onclick = () => {
   else deleteStored(shelf.fabrics.indexOf(what));
 };
 document.addEventListener('pointerdown', (e) => {
-  if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-pop, #bin')) closeBin();
+  if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-pop')) closeBin();
 });
 
 /** A new fabric starts as a single cell: its groups are yours to grow. */
