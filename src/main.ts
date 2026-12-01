@@ -310,7 +310,8 @@ function closeWelcome(fly: boolean) {
   const done = () => { el.hidden = true; document.body.classList.remove('welcoming'); };
   renderer.land(); // strings left in the box (or on their way) are back at their places
   document.body.classList.remove('intro'); // its animations would hold the card in view
-  if (!fly || still()) return done();
+  if (still()) return done();
+  if (!fly) { el.classList.add('leaving'); window.setTimeout(done, 400); return; } // skipped: it fades away
   const a = big.getBoundingClientRect(), b = real.getBoundingClientRect();
   const flying = real.cloneNode(true) as HTMLElement;
   flying.removeAttribute('id');
@@ -360,7 +361,7 @@ if (welcoming) {
   $('welcome-play').onclick = togglePlay;
   // Play is what the welcome is for (on a first visit, or opening a friend's link): a press
   // outside the card, or Esc, nudges Play. Only someone who really means it gets past without
-  // playing: three of those in a row, each soon after the last, put it away. (Until 1 Dec 2026
+  // playing: three of those in a row, each within half a second of the last, put it away. (Until 1 Dec 2026
   // a small Skip, or a single Esc, put it away.) A press must start and end outside the card to
   // count as outside; a press on the card breaks the run.
   const welcome = $('welcome');
@@ -371,12 +372,12 @@ if (welcoming) {
     downOutside = false;
   });
 }
-/** Play gives a little bounce. The third time in a row (each within 1.5 s of the last), the
- * welcome is put away without playing. */
+/** Play gives a little bounce. The third time in a row (each within half a second of the
+ * last), the welcome fades away without playing. */
 let insist = 0, insistAt = 0;
 function nudgePlay() {
   const now = performance.now();
-  insist = now - insistAt < 1500 ? insist + 1 : 1;
+  insist = now - insistAt < 500 ? insist + 1 : 1;
   insistAt = now;
   if (insist >= 3) { insist = 0; return closeWelcome(false); }
   const play = $('welcome-play');
@@ -1347,8 +1348,21 @@ function pxPerSecond() {
 // Exactly its length in time, however short: the shuttle keeps one speed over every fabric.
 const clothWidth = (it: Item, pps: number) => Math.max(6, Math.round(it.history.current.threads.length * threadSeconds(bpmOf(it)) * pps));
 
+// When fabrics change places (moved, deleted, added), the table does not jump: each fabric slides
+// from where it was to where it now is, and a number that rises (or settles) above a short fabric
+// eases there. Set flipNext just before such a change; from: where a dropped fabric was let go.
+let flipNext: { from?: { id: number; rect: DOMRect } } | null = null;
+const flip = (from?: { id: number; rect: DOMRect }) => { flipNext = { from }; };
+
 function renderTable() {
   const scroll = table.scrollTop;
+  const anim = flipNext && !still() && !tableBusy ? flipNext : null;
+  flipNext = null;
+  const was = new Map<number, { x: number; y: number; lane: number }>();
+  if (anim) for (const c of cardEls()) {
+    const id = Number(c.dataset.id), lane = c.querySelector<HTMLElement>('.lane');
+    if (c.dataset.id && lane) { const b = c.getBoundingClientRect(); was.set(id, { x: b.left, y: b.top + lane.offsetHeight, lane: lane.offsetHeight }); }
+  }
   cards.replaceChildren();
   const pps = pxPerSecond(), h = CLOTH_H;
   let prevW = Infinity, prevHigh = false;
@@ -1356,6 +1370,7 @@ function renderTable() {
     const card = document.createElement('div');
     card.className = `card${i === tableSel ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}${it === doomed ? ' doomed' : ''}`;
     card.dataset.i = String(i);
+    card.dataset.id = String(it.id);
     const w = clothWidth(it, pps);
     card.style.width = `${w}px`;
     // The number hangs straight above the fabric's first thread, where the shuttle waits to
@@ -1472,9 +1487,29 @@ function renderTable() {
   drawThread();
   renderShelf();
   table.scrollTop = scroll;
+  if (anim) slideCards(anim, was);
   table.classList.toggle('fits', table.scrollHeight <= table.clientHeight); // nothing to scroll: a touch on the cloth only drags
   markPlaying();
   updatePanel();
+}
+
+/** Slide each fabric from where it was (measured by its cloth's top-left, so a number rising
+ * above it does not move the cloth) to where it is; ease each number's lane to its new height.
+ * A fabric that was let go from a drag starts where its carried copy was; a new one fades in. */
+function slideCards(anim: { from?: { id: number; rect: DOMRect } }, was: Map<number, { x: number; y: number; lane: number }>) {
+  const opts = { duration: 320, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)' };
+  for (const c of cardEls()) {
+    if (!c.dataset.id) continue;
+    const id = Number(c.dataset.id), lane = c.querySelector<HTMLElement>('.lane')!, b = c.getBoundingClientRect();
+    const old = anim.from?.id === id ? { x: anim.from.rect.left, y: anim.from.rect.top, lane: lane.offsetHeight } : was.get(id);
+    if (!old) { c.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], opts); continue; }
+    const dx = old.x - b.left, dy = old.y - (b.top + lane.offsetHeight);
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], opts);
+    if (old.lane !== lane.offsetHeight) {
+      // The lane grows or shrinks from the cloth up; the number rides on top of it.
+      lane.animate([{ height: `${old.lane}px`, marginTop: `${lane.offsetHeight - old.lane}px` }, { height: `${lane.offsetHeight}px`, marginTop: '0px' }], opts);
+    }
+  }
 }
 
 // ---------------------------------------------------------------- fabrics: the shelf
@@ -1712,7 +1747,9 @@ function dragStored(el: HTMLCanvasElement, i: number) {
     }
     if (to < 0 || items.length >= MAX_FABRICS) return;
     const f = shelf.fabrics[i], open = items[cur].id;
-    items.splice(to, 0, makeItem(structuredClone(f.pattern), f.bpm));
+    const made = makeItem(structuredClone(f.pattern), f.bpm);
+    items.splice(to, 0, made);
+    flip();
     cur = items.findIndex((x) => x.id === open);
     shelfSel = -1;
     save();
@@ -1889,6 +1926,7 @@ function dragCard(card: HTMLElement, i: number) {
       cur = items.findIndex((x) => x.id === open);
       tableSel = to;
       save();
+      flip(landed ? { id: it.id, rect: landed } : undefined);
       renderTable();
     };
     h.addEventListener('pointerup', end);
@@ -1965,6 +2003,7 @@ function duplicateFabric(i: number) {
   if (items.length >= MAX_FABRICS) return;
   items.splice(i + 1, 0, makeItem(structuredClone(items[i].history.current), items[i].bpm));
   if (cur > i) cur++;
+  flip();
   save();
   pickCard(i + 1);
 }
@@ -1992,6 +2031,7 @@ function deleteFabric(i: number) {
   if (items.length < 2 || !items[i]) return;
   const open = items[cur].id, gone = items[i].id;
   items.splice(i, 1);
+  flip();
   if (scheduler.playing && playId === gone) togglePlay();
   cur = Math.max(0, items.findIndex((x) => x.id === open));
   history = items[cur].history;

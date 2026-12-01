@@ -355,6 +355,8 @@ body.at-table #bin.refuse, body.at-table.carrying #bin.refuse { transform: scale
 #welcome { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 20px; background: #191919c4; transition: opacity 0.4s; }
 #welcome[hidden] { display: none; }
 #welcome.leaving { opacity: 0; pointer-events: none; }
+/* Skipped (three nudges in a row): the card sinks back a little as it all fades. */
+#welcome.leaving .welcome-card { transform: scale(0.96); transition: transform 0.4s cubic-bezier(0.3, 0.8, 0.3, 1); }
 .welcome-card { max-width: 400px; text-align: center; background: var(--panel); border: 1px solid #00000060; border-radius: 14px; padding: 26px 28px 22px; box-shadow: 0 10px 40px #000a; }
 .welcome-card h1 { margin: 0 0 8px; font-size: 26px; font-weight: 600; }
 .welcome-card p { margin: 0; font-size: 15px; line-height: 1.5; }
