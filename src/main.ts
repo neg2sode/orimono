@@ -1528,10 +1528,16 @@ let shelfSel = -1; // the picked fabric on the shelf, or -1
 const SHELF_H = 54;
 
 /** Where a fabric dropped at this point would land among the cards, in reading order, and where to draw the mark. */
+/** Where a card lies on screen once settled: its place in the layout, not where a slide is
+ * drawing it this frame (so a choice is never made from a fabric still on its way). */
+function settledRect(c: HTMLElement) {
+  const box = cards.getBoundingClientRect(), left = box.left + c.offsetLeft, top = box.top + c.offsetTop;
+  return { left, top, right: left + c.offsetWidth, bottom: top + c.offsetHeight, width: c.offsetWidth };
+}
 function dropPlace(clientX: number, clientY: number, skip?: HTMLElement) {
   const others = cardEls().filter((c) => c !== skip);
   const before = (c: HTMLElement) => {
-    const b = c.getBoundingClientRect();
+    const b = settledRect(c);
     return clientY > b.bottom || (clientY >= b.top && clientX > b.left + b.width / 2);
   };
   const real = others.filter((c) => !c.classList.contains('add'));
@@ -1856,6 +1862,7 @@ function dragCard(card: HTMLElement, i: number) {
   let grip: HTMLElement | null = null, x0 = 0, y0 = 0, moved = false, where = 'table';
   let ghost: HTMLCanvasElement | null = null, home: DOMRect | null = null;
   const id = items[i].id;
+  const lastRoom = { x: -1e9, y: -1e9 }; // where the pointer was when the others last made room
   /** Show the table as it would be with the carried fabric let go at to (others slide there). */
   const preview = (to: number, faint: boolean) => {
     if (!carry || (carry.to === to && carry.faint === faint)) return;
@@ -1918,9 +1925,15 @@ function dragCard(card: HTMLElement, i: number) {
       // Over its own stand-in nothing changes: it is already where it would land (and the
       // others moving under the pointer must not make it hop back and forth).
       const stand = cards.querySelector<HTMLElement>('.stand-in');
-      const sb = stand?.getBoundingClientRect();
+      const sb = stand && settledRect(stand);
       if (sb && e.clientX >= sb.left && e.clientX <= sb.right && e.clientY >= sb.top && e.clientY <= sb.bottom) return preview(carry!.to, true);
-      preview(dropPlace(e.clientX, e.clientY, stand ?? undefined).to, true);
+      // Once the others have made room, they stay so until the pointer has really moved on: a
+      // rearranged row can bring another fabric under a pointer that has not moved, and
+      // answering that would send them back and forth.
+      if (Math.hypot(e.clientX - lastRoom.x, e.clientY - lastRoom.y) < 14) return;
+      const to = dropPlace(e.clientX, e.clientY, stand ?? undefined).to;
+      if (to !== carry!.to) { lastRoom.x = e.clientX; lastRoom.y = e.clientY; }
+      preview(to, true);
     });
     const end = (e: PointerEvent) => {
       if (grip !== h) return;
