@@ -199,8 +199,11 @@ button:focus:not(:focus-visible) { outline: none; }
    and both stay in view. It is deep (220 px inside) to leave room for what it will hold later. */
 #drawer { display: flex; flex-direction: column; justify-content: flex-end; flex: none; height: 0; overflow: hidden; transition: height 0.3s cubic-bezier(0.3, 0.8, 0.3, 1);
   background: #17110c; }
-body.at-table #drawer { height: 13px; }
-body.at-table #drawer.open { height: 233px; }
+body.at-table #drawer { height: 18px; }
+body.at-table #drawer.open { height: 238px; }
+/* A fabric let go over the shut drawer goes in: the drawer gulps (opens a crack and shuts). */
+body.at-table #drawer.gulp { animation: gulp 0.45s cubic-bezier(0.3, 0.8, 0.3, 1); }
+@keyframes gulp { 40% { height: 34px; } }
 /* Among the threads the drawer is there but 0 high, so it slides in (shut or open, as it was
    left) when the table opens, and slides away the moment the way back in begins. */
 body.at-table #drawer.leaving { height: 0; }
@@ -209,12 +212,12 @@ body.at-table #drawer.leaving { height: 0; }
     repeating-linear-gradient(92deg, #0000 0 17px, #00000026 17px 18px, #0000 18px 43px, #ffffff07 43px 44px),
     linear-gradient(#241a11, #2c2015);
   box-shadow: inset 0 12px 16px -8px #000d, inset 12px 0 14px -10px #000a, inset -12px 0 14px -10px #000a; }
-.drawer-lip { flex: none; height: 13px; display: flex; justify-content: center; align-items: center; cursor: pointer;
+.drawer-lip { flex: none; height: 18px; display: flex; justify-content: center; align-items: center; cursor: pointer;
   background:
     repeating-linear-gradient(90.6deg, #0000 0 31px, #00000030 31px 32px, #0000 32px 77px, #ffffff0d 77px 78px),
     linear-gradient(#6b4a2d, #4d341f);
   border-top: 1px solid #8a6540; border-bottom: 1px solid #1a110a; }
-.drawer-lip i { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(#e6c887, #9a7636); box-shadow: 0 1px 2px #000a, inset 0 1px 0 #fff5; }
+.drawer-lip i { width: 92px; height: 9px; border-radius: 4.5px; background: linear-gradient(#e6c887, #9a7636); box-shadow: 0 1px 2px #000a, inset 0 1px 0 #fff5; }
 .drawer-lip:hover i { background: linear-gradient(#f3dca4, #b08a44); }
 #drawer.over #shelf { box-shadow: inset 0 12px 16px -8px #000d, inset 0 0 0 2px var(--accent); }
 #drawer.over .drawer-lip i { background: linear-gradient(#fff3cf, #dba868); }
@@ -252,11 +255,14 @@ body.at-table #drawer.leaving { height: 0; }
 .card.sel .tie.armed { background: #ffffff14; }
 .card.narrow .tie::after { left: 50%; top: var(--above); transform: translateX(-50%); }
 @media (prefers-reduced-motion: reduce) { .tie-art .tie-up, .tie-art .tie-down, .tie-art .bow { transition: none !important; } }
-.card-pic { display: block; outline: 1px solid #ffffff24; outline-offset: -1px; cursor: zoom-in; }
+/* The whole cloth can be picked up (a tap still goes in). On a touchscreen an up-or-down swipe on
+   it scrolls the table, unless the table has nothing to scroll. */
+.card-pic { display: block; outline: 1px solid #ffffff24; outline-offset: -1px; cursor: zoom-in; touch-action: pan-y; }
+#table.fits .card-pic { touch-action: none; }
 .card-pic:hover { outline-color: var(--secondary); }
 .card.sel .card-pic { outline-color: var(--bright); }
 .card.dragging { opacity: 0.3; }
-.card.dragging .card-n { cursor: grabbing; }
+.card.dragging .card-n, body.carrying, body.carrying * { cursor: grabbing !important; }
 .card-add { width: 100%; border-style: dashed; border-radius: 0; color: var(--dim); font-size: 20px; }
 /* The shuttle rides the strand; over a fabric a fine line drops through the cloth, and while
    it moves its thread trails behind. */
@@ -303,10 +309,36 @@ body.at-table #drawer.leaving { height: 0; }
   .zoom-grid button { min-height: 40px; }
 }
 
-/* On the table the thread tools make way for the picked fabric's actions. */
-#fabric-tools { display: none; }
-body.at-table #fabric-tools { display: flex; }
+/* On the table the thread tools make way for the bin. A fabric is deleted by dragging it in:
+   while one is carried the bin wakes (its lid lifts), held over it the lid opens, and let go the
+   bin asks right there, under itself, with a picture of what would go. */
+#bin-wrap { display: none; position: relative; }
+body.at-table #bin-wrap { display: flex; }
 body.at-table .thread-tool { display: none; }
+#bin { display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px; transition: border-color 0.15s, color 0.15s, background 0.15s; }
+#bin svg { width: 18px; height: 18px; overflow: visible; }
+#bin path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#bin .bin-lid { transform-origin: 20px 6.5px; transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
+body.carrying #bin { border-color: var(--secondary); border-style: dashed; }
+body.carrying #bin .bin-lid { transform: rotate(14deg) translateY(-1px); }
+body.carrying #bin.over, #bin.over, #bin.on { border-color: var(--warn); border-style: solid; color: var(--warn); background: #e1707c14; }
+#bin.over .bin-lid { transform: rotate(38deg) translate(1px, -2px); }
+#bin.no { animation: bin-no 0.35s; }
+@keyframes bin-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+#bin-pop {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 25; width: 220px;
+  background: var(--panel); border: 1px solid #00000060; border-radius: 8px; box-shadow: 0 6px 18px #0008;
+  padding: 10px 12px; font-size: 13px;
+}
+#bin-pop[hidden] { display: none; }
+#bin-pop canvas { display: block; max-width: 100%; margin-bottom: 8px; outline: 1px solid #ffffff24; outline-offset: -1px; }
+#bin-pop canvas[hidden] { display: none; }
+#bin-pop p { margin: 0; line-height: 1.4; }
+#bin-pop small { color: var(--secondary); }
+#bin-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+#bin-btns[hidden] { display: none; }
+.card.doomed, .stored.doomed { opacity: 0.3; }
+@media (prefers-reduced-motion: reduce) { #bin .bin-lid { transition: none; } #bin.no { animation: none; } }
 
 #sound-note { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; background: var(--panel); color: var(--warn);
   border: 1px solid var(--warn); border-radius: 8px; padding: 8px 14px; font-size: 13px; }

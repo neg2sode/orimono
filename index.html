@@ -49,9 +49,19 @@
         <button id="redo" title="Redo (⇧⌘Z)">Redo</button>
       </div>
       <button id="share" class="thread-tool" title="Share this fabric: its beat and tempo as a link">Share</button>
-      <div id="fabric-tools" class="seg" role="group" aria-label="Picked fabric">
-        <button id="fab-dup" title="A copy right after it (⌘D)">Duplicate</button>
-        <button id="fab-del" class="danger" title="Delete the picked fabric (Delete)">Delete</button>
+      <div id="bin-wrap">
+        <button id="bin" title="The bin: drag a fabric here to delete it (or pick one and press Delete)" aria-label="Bin">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="bin-lid" d="M4 6.5 H20 M9.5 6.5 V4.5 H14.5 V6.5" />
+            <path d="M6 9 L7.2 20 H16.8 L18 9 M10 11.5 V17.5 M14 11.5 V17.5" />
+          </svg>
+          <span>Bin</span>
+        </button>
+        <div id="bin-pop" hidden>
+          <canvas id="bin-pic"></canvas>
+          <p id="bin-text"></p>
+          <div id="bin-btns"><button id="bin-keep">Keep</button><button id="bin-yes" class="danger">Delete</button></div>
+        </div>
       </div>
       <div class="panel-end">
         <div class="zoom-wrap">

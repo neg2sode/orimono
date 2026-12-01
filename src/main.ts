@@ -491,8 +491,6 @@ $('random').onclick = (e) => {
   view.glowRect = area;
 };
 $('clear').onclick = doClearRect;
-$('fab-dup').onclick = () => { if (tableSel >= 0) duplicateFabric(tableSel); };
-$('fab-del').onclick = () => { if (shelfSel >= 0) void deleteStored(shelfSel); else if (tableSel >= 0) void deleteFabric(tableSel); };
 
 // ---------------------------------------------------------------- zoom (fibre · thread · fabric)
 
@@ -580,10 +578,8 @@ function updateLevel() {
   $('fibre-count').hidden = !inside;
   $<HTMLButtonElement>('tool-select').disabled = inside || tableOpen;
   for (const id of ['tool-draw', 'random', 'clear']) $<HTMLButtonElement>(id).disabled = tableOpen;
-  // On the table the thread tools make way for what can be done with a picked fabric.
+  // On the table the thread tools make way for the bin.
   document.body.classList.toggle('at-table', tableOpen);
-  $<HTMLButtonElement>('fab-dup').disabled = tableSel < 0 || items.length >= MAX_FABRICS;
-  $<HTMLButtonElement>('fab-del').disabled = shelfSel < 0 && (tableSel < 0 || items.length < 2);
   $<HTMLButtonElement>('undo').disabled = tableOpen || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = tableOpen || !history.canRedo;
   if (fibre) {
@@ -1349,7 +1345,7 @@ function renderTable() {
   let prevW = Infinity, prevHigh = false;
   items.forEach((it, i) => {
     const card = document.createElement('div');
-    card.className = `card${i === tableSel ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}`;
+    card.className = `card${i === tableSel ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}${it === doomed ? ' doomed' : ''}`;
     card.dataset.i = String(i);
     const w = clothWidth(it, pps);
     card.style.width = `${w}px`;
@@ -1390,7 +1386,7 @@ function renderTable() {
       tie.title = !picked ? "A bow in the tie to the table's tempo. Pick the fabric's number to cut or tie it"
         : it.bpm === null ? 'Cut: this fabric keeps a tempo of its own (set it inside, with the tempo knob)' : `Tie: follow the table's tempo again (its own is ${it.bpm} BPM)`;
       tie.dataset.mark = it.bpm === null ? '✂' : '⋈';
-      n.title = `Fabric ${i + 1}, ${lengthOf(it)}${it.bpm !== null ? `, own tempo ${it.bpm} BPM` : ''}. Tap to pick, drag to move, or onto the drawer to keep a copy`;
+      n.title = `Fabric ${i + 1}, ${lengthOf(it)}${it.bpm !== null ? `, own tempo ${it.bpm} BPM` : ''}. Tap to pick; drag to move it, onto the drawer for a copy, or onto the bin`;
     };
     label();
     // With the number picked, a press on the bow cuts (or ties) it. Otherwise the bow is just
@@ -1448,10 +1444,9 @@ function renderTable() {
     pic.className = 'card-pic';
     pic.style.width = `${w}px`;
     pic.style.height = `${h}px`;
-    pic.title = 'Go into this fabric';
-    pic.onclick = () => closeTable(i);
+    pic.title = 'Tap to go in; drag to move it, onto the drawer for a copy, or onto the bin';
     card.append(lane, pic);
-    dragCard(n, card, i);
+    dragCard(card, i);
     cards.append(card);
     drawCloth(pic, it.history.current, w);
   });
@@ -1468,6 +1463,7 @@ function renderTable() {
   drawThread();
   renderShelf();
   table.scrollTop = scroll;
+  table.classList.toggle('fits', table.scrollHeight <= table.clientHeight); // nothing to scroll: a touch on the cloth only drags
   markPlaying();
   updatePanel();
 }
@@ -1499,7 +1495,33 @@ function openDrawer(on: boolean, after = 0) {
   window.clearTimeout(drawerTimer);
   drawerTimer = window.setTimeout(() => drawer.classList.toggle('open', on), after);
 }
-const overShelf = (clientY: number) => drawer.classList.contains('open') && clientY < drawer.getBoundingClientRect().bottom;
+// Open, the whole drawer takes a fabric; shut, its edge and handle do (with a little room below,
+// as the edge is thin), so a fabric dragged to the top of the window goes in either way.
+const overShelf = (clientY: number) => clientY < drawer.getBoundingClientRect().bottom + (drawer.classList.contains('open') ? 0 : 10);
+/** Over the bin, with a little room around it. */
+const overBin = (x: number, y: number) => {
+  const b = $('bin').getBoundingClientRect();
+  return tableOpen && b.width > 0 && x > b.left - 10 && x < b.right + 10 && y > b.top - 10 && y < b.bottom + 10;
+};
+/** Where a carried fabric is: over the drawer, over the bin, or over the table. */
+const dropTarget = (x: number, y: number) => (overShelf(y) ? 'drawer' : overBin(x, y) ? 'bin' : 'table');
+/** Over the drawer or the bin, the carried copy shrinks towards the pointer, so what it is
+ * going into stays in sight (on a phone a fabric is wider than the bin). */
+function shrinkGhost(ghost: HTMLElement, x: number, y: number, small: boolean) {
+  const m = new DOMMatrix(ghost.style.transform); // just the move, set a moment ago
+  ghost.style.transformOrigin = `${x - m.e}px ${y - m.f}px`;
+  // A small token, whatever its size; the scale comes after the move, so it shrinks about the pointer.
+  if (small) ghost.style.transform += ` scale(${Math.min(0.3, 36 / ghost.offsetWidth)})`;
+  ghost.style.opacity = small ? '0.6' : '';
+}
+/** Something went into the shut drawer: it opens a crack and shuts, so you see it take it. */
+function gulp() {
+  if (drawer.classList.contains('open') || still()) return;
+  drawer.classList.remove('gulp');
+  void drawer.offsetWidth;
+  drawer.classList.add('gulp');
+  drawer.addEventListener('animationend', () => drawer.classList.remove('gulp'), { once: true });
+}
 // The drawer and the toolbar are one piece of furniture: scroll up over either to pull the
 // drawer out above the toolbar (both stay in view), scroll down to push it back, or press its
 // handle. It never moves by itself: picking a fabric up leaves it as it is, in or out.
@@ -1571,10 +1593,10 @@ function renderShelf() {
     const n = f.pattern.threads.length;
     const w = Math.max(26, Math.min(220, Math.round(n * 5 * (projectBpm / (f.bpm ?? projectBpm)))));
     const el = document.createElement('canvas');
-    el.className = i === shelfSel ? 'stored sel' : 'stored';
+    el.className = `stored${i === shelfSel ? ' sel' : ''}${f === doomed ? ' doomed' : ''}`;
     el.style.width = `${w}px`;
     el.style.height = `${SHELF_H}px`;
-    el.title = `${n} thread${n === 1 ? '' : 's'}${f.bpm !== null ? `, own tempo ${f.bpm} BPM` : ''}. Drag down to the table for a copy; tap to pick`;
+    el.title = `${n} thread${n === 1 ? '' : 's'}${f.bpm !== null ? `, own tempo ${f.bpm} BPM` : ''}. Drag down to the table for a copy, or onto the bin; tap to pick`;
     drawCloth(el, f.pattern, w, SHELF_H);
     dragStored(el, i);
     shelfEl.append(el);
@@ -1586,12 +1608,14 @@ function dragStored(el: HTMLCanvasElement, i: number) {
   let x0 = 0, y0 = 0, moved = false, ghost: HTMLCanvasElement | null = null, to = -1;
   const line = document.createElement('div');
   line.className = 'drop-line';
-  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); x0 = e.clientX; y0 = e.clientY; moved = false; to = -1; });
+  let binned = false;
+  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); x0 = e.clientX; y0 = e.clientY; moved = false; to = -1; binned = false; });
   el.addEventListener('pointermove', (e) => {
     if (!el.hasPointerCapture(e.pointerId)) return;
     if (Math.hypot(e.clientX - x0, e.clientY - y0) > 6) moved = true;
     if (!moved) return;
     if (!ghost) {
+      document.body.classList.add('carrying');
       ghost = document.createElement('canvas');
       ghost.className = 'stored ghost';
       ghost.width = el.width; ghost.height = el.height;
@@ -1600,7 +1624,11 @@ function dragStored(el: HTMLCanvasElement, i: number) {
       document.body.append(ghost);
     }
     ghost.style.transform = `translate(${e.clientX - el.offsetWidth / 2}px, ${e.clientY - SHELF_H / 2}px)`;
-    if (overShelf(e.clientY)) { to = -1; line.remove(); return; }
+    const where = dropTarget(e.clientX, e.clientY);
+    shrinkGhost(ghost, e.clientX, e.clientY, where === 'bin');
+    binned = where === 'bin';
+    $('bin').classList.toggle('over', binned);
+    if (where !== 'table') { to = -1; line.remove(); return; }
     const place = dropPlace(e.clientX, e.clientY);
     to = place.to;
     if (place.mark) {
@@ -1614,7 +1642,10 @@ function dragStored(el: HTMLCanvasElement, i: number) {
     ghost?.remove();
     ghost = null;
     line.remove();
+    document.body.classList.remove('carrying');
+    $('bin').classList.remove('over');
     if (!moved) { shelfSel = shelfSel === i ? -1 : i; tableSel = -1; renderTable(); updateLevel(); return; }
+    if (binned) return askBin(shelf.fabrics[i]);
     if (to < 0 || items.length >= MAX_FABRICS) return;
     const f = shelf.fabrics[i], open = items[cur].id;
     items.splice(to, 0, makeItem(structuredClone(f.pattern), f.bpm));
@@ -1638,8 +1669,9 @@ function storeFabric(i: number) {
   pickCard(i);
 }
 
-async function deleteStored(i: number) {
-  if (!shelf.fabrics[i] || !(await ask("Delete this fabric from the shelf? It can't be brought back.", 'Delete'))) return;
+/** Delete a stored fabric (the bin has already asked). */
+function deleteStored(i: number) {
+  if (!shelf.fabrics[i]) return;
   shelf.fabrics.splice(i, 1);
   shelfSel = -1;
   save();
@@ -1704,64 +1736,159 @@ function pulseThread() {
 }
 window.addEventListener('resize', () => { if (tableOpen && !tableBusy) renderTable(); });
 
-/** Drag a card by its number to a new place in the order. */
-function dragCard(handle: HTMLElement, card: HTMLElement, i: number) {
-  let x0 = 0, y0 = 0, moved = false, to = i, ghost: HTMLCanvasElement | null = null, home: DOMRect | null = null;
+/** Drag a fabric, by its number or anywhere on its cloth, to a new place in the order; onto the
+ * drawer for a copy; or onto the bin to delete it (the bin asks). A tap on the number picks the
+ * fabric; a tap on the cloth goes into it. */
+function dragCard(card: HTMLElement, i: number) {
+  const n = card.querySelector<HTMLElement>('.card-n')!, pic = card.querySelector<HTMLCanvasElement>('.card-pic')!;
+  let grip: HTMLElement | null = null, x0 = 0, y0 = 0, moved = false, to = i, where = 'table';
+  let ghost: HTMLCanvasElement | null = null, home: DOMRect | null = null;
   const line = document.createElement('div');
   line.className = 'drop-line';
-  handle.addEventListener('pointerdown', (e) => { handle.setPointerCapture(e.pointerId); x0 = e.clientX; y0 = e.clientY; moved = false; to = i; });
-  handle.addEventListener('pointermove', (e) => {
-    if (!handle.hasPointerCapture(e.pointerId)) return;
-    if (Math.hypot(e.clientX - x0, e.clientY - y0) > 6) moved = true;
-    if (!moved) return;
-    // Picked up: a copy of its cloth follows the pointer (over everything, the drawer too),
-    // and the fabric itself waits, faint, in its place.
-    const src = card.querySelector<HTMLCanvasElement>('.card-pic')!;
-    if (!ghost) {
-      home = src.getBoundingClientRect();
-      ghost = document.createElement('canvas');
-      ghost.className = 'stored ghost';
-      ghost.width = src.width; ghost.height = src.height;
-      ghost.style.width = src.style.width; ghost.style.height = src.style.height;
-      ghost.getContext('2d')!.drawImage(src, 0, 0);
-      document.body.append(ghost);
-      card.classList.add('dragging');
-    }
-    ghost.style.transform = `translate(${home!.left + e.clientX - x0}px, ${e.clientY - 22}px)`; // held near its top edge, so it goes where the pointer goes
-    // Over the drawer a copy goes in (the fabric stays, so it stops looking faint); anywhere
-    // else it lands among the other fabrics.
-    const away = overShelf(e.clientY);
-    drawer.classList.toggle('over', away);
-    card.classList.toggle('dragging', !away);
-    if (away) { to = -1; line.remove(); return; }
-    const place = dropPlace(e.clientX, e.clientY, card);
-    to = place.to;
-    if (place.mark) {
-      line.style.left = `${place.mark.left}px`;
-      line.style.top = `${place.mark.top}px`;
-      line.style.height = `${place.mark.height}px`;
-      if (!line.isConnected) cards.append(line);
-    }
-  });
-  const end = () => {
-    line.remove();
-    ghost?.remove();
-    ghost = null;
-    card.classList.remove('dragging');
-    drawer.classList.remove('over');
-    if (!moved) { shelfSel = -1; return pickCard(i); }
-    if (to < 0) return storeFabric(i);
-    const open = items[cur].id;
-    const [it] = items.splice(i, 1);
-    items.splice(to, 0, it);
-    cur = items.findIndex((x) => x.id === open);
-    tableSel = to;
-    save();
-    renderTable();
-  };
-  handle.addEventListener('pointerup', end);
-  handle.addEventListener('pointercancel', end);
+  const lastOne = () => items.length < 2; // the bin won't take the last fabric on the table
+  for (const h of [n, pic]) {
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      grip = h;
+      h.setPointerCapture(e.pointerId);
+      x0 = e.clientX; y0 = e.clientY; moved = false; to = i; where = 'table';
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (grip !== h || !h.hasPointerCapture(e.pointerId)) return;
+      if (Math.hypot(e.clientX - x0, e.clientY - y0) > 6) moved = true;
+      if (!moved) return;
+      // Picked up: a copy of its cloth follows the pointer (over everything, the drawer too),
+      // and the fabric itself waits, faint, in its place.
+      if (!ghost) {
+        home = pic.getBoundingClientRect();
+        ghost = document.createElement('canvas');
+        ghost.className = 'stored ghost';
+        ghost.width = pic.width; ghost.height = pic.height;
+        ghost.style.width = pic.style.width; ghost.style.height = pic.style.height;
+        ghost.getContext('2d')!.drawImage(pic, 0, 0);
+        document.body.append(ghost);
+        document.body.classList.add('carrying');
+        card.classList.add('dragging');
+      }
+      // Held where it was gripped on the cloth; held by the number, near its top edge. Either
+      // way it goes where the pointer goes.
+      const top = grip === pic ? home!.top + e.clientY - y0 : e.clientY - 22;
+      ghost.style.transform = `translate(${home!.left + e.clientX - x0}px, ${top}px)`;
+      // Over the drawer a copy goes in (the fabric stays, so it stops looking faint); over the
+      // bin it would go; anywhere else it lands among the other fabrics.
+      where = dropTarget(e.clientX, e.clientY);
+      shrinkGhost(ghost, e.clientX, e.clientY, where !== 'table');
+      drawer.classList.toggle('over', where === 'drawer');
+      const bin = $('bin');
+      if (where === 'bin' && lastOne() && !bin.classList.contains('over')) { bin.classList.remove('no'); void bin.offsetWidth; bin.classList.add('no'); }
+      bin.classList.toggle('over', where === 'bin' && !lastOne());
+      card.classList.toggle('dragging', where !== 'drawer');
+      if (where !== 'table') { line.remove(); return; }
+      const place = dropPlace(e.clientX, e.clientY, card);
+      to = place.to;
+      if (place.mark) {
+        line.style.left = `${place.mark.left}px`;
+        line.style.top = `${place.mark.top}px`;
+        line.style.height = `${place.mark.height}px`;
+        if (!line.isConnected) cards.append(line);
+      }
+    });
+    const end = (e: PointerEvent) => {
+      if (grip !== h) return;
+      grip = null;
+      line.remove();
+      ghost?.remove();
+      ghost = null;
+      document.body.classList.remove('carrying');
+      card.classList.remove('dragging');
+      drawer.classList.remove('over');
+      $('bin').classList.remove('over');
+      if (moved && e.type === 'pointercancel') return; // taken over by the browser (a scroll): nothing happens
+      if (!moved) {
+        if (h === n) { shelfSel = -1; pickCard(i); }
+        else if (e.type === 'pointerup') closeTable(i); // a tap on the cloth goes in (a swipe that scrolled does not)
+        return;
+      }
+      if (where === 'drawer') { gulp(); return storeFabric(i); }
+      if (where === 'bin') { if (!lastOne()) askBin(items[i]); return; }
+      const open = items[cur].id;
+      const [it] = items.splice(i, 1);
+      items.splice(to, 0, it);
+      cur = items.findIndex((x) => x.id === open);
+      tableSel = to;
+      save();
+      renderTable();
+    };
+    h.addEventListener('pointerup', end);
+    h.addEventListener('pointercancel', end);
+  }
 }
+
+// ---------------------------------------------------------------- fabrics: the bin
+
+// On the table the bin stands in the toolbar. A fabric (from the table or the drawer) let go
+// over it is not gone yet: the bin asks, right under itself, with a picture of the fabric, which
+// waits faint in its place meanwhile. A press anywhere else, or Esc, keeps it. Pressed on its
+// own, the bin asks about the picked fabric, or says how it is used.
+let doomed: Item | Stored | null = null; // what the bin is asking about
+let binTimer = 0;
+const binPop = $('bin-pop');
+function closeBin() {
+  window.clearTimeout(binTimer);
+  if (binPop.hidden) return;
+  binPop.hidden = true;
+  $('bin').classList.remove('on');
+  if (doomed) { doomed = null; if (tableOpen && !tableBusy) renderTable(); }
+}
+function askBin(what: Item | Stored | null, byKey = false) {
+  closeBin();
+  const bin = $('bin');
+  const onTable = !!what && 'history' in what;
+  if (onTable && items.length < 2) { bin.classList.remove('no'); void bin.offsetWidth; bin.classList.add('no'); return; }
+  const pic = $<HTMLCanvasElement>('bin-pic'), text = $('bin-text');
+  pic.hidden = !what;
+  $('bin-btns').hidden = !what;
+  if (!what) {
+    text.textContent = 'Drag a fabric here to delete it.';
+    binTimer = window.setTimeout(closeBin, 2600);
+  } else {
+    const p = onTable ? (what as Item).history.current : (what as Stored).pattern;
+    const w = Math.max(24, Math.min(196, p.threads.length * 6)), h = 44;
+    pic.style.width = `${w}px`;
+    pic.style.height = `${h}px`;
+    drawCloth(pic, p, w, h);
+    text.innerHTML = onTable
+      ? `Delete fabric ${items.indexOf(what as Item) + 1}?<br /><small>It can't be brought back.</small>`
+      : `Delete it from the drawer?<br /><small>It can't be brought back.</small>`;
+  }
+  doomed = what;
+  binPop.style.left = '0px';
+  binPop.hidden = false;
+  bin.classList.toggle('on', !!what);
+  // Keep it inside the window on a narrow screen.
+  const r = binPop.getBoundingClientRect(), room = window.innerWidth - 8;
+  if (r.right > room) binPop.style.left = `${room - r.right}px`;
+  renderTable();
+  if (what && byKey) $('bin-keep').focus({ preventScroll: true }); // from the keyboard, the keys go to Keep / Delete
+}
+$('bin').onclick = (e) => {
+  e.stopPropagation();
+  if (!binPop.hidden) return closeBin();
+  askBin(shelfSel >= 0 ? shelf.fabrics[shelfSel] : tableSel >= 0 ? items[tableSel] : null);
+};
+$('bin').addEventListener('animationend', () => $('bin').classList.remove('no'));
+$('bin-keep').onclick = closeBin;
+$('bin-yes').onclick = () => {
+  const what = doomed;
+  doomed = null;
+  closeBin();
+  if (!what) return;
+  if ('history' in what) deleteFabric(items.indexOf(what));
+  else deleteStored(shelf.fabrics.indexOf(what));
+};
+document.addEventListener('pointerdown', (e) => {
+  if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-pop, #bin')) closeBin();
+});
 
 /** A new fabric starts as a single cell: its groups are yours to grow. */
 function addFabric() {
@@ -1799,9 +1926,9 @@ function clearTable() {
   pickCard(-1);
 }
 
-async function deleteFabric(i: number) {
-  if (items.length < 2) return;
-  if (!(await ask(`Delete fabric ${i + 1}? It can't be brought back.`, 'Delete'))) return;
+/** Delete fabric i from the table (the bin has already asked). The last one stays. */
+function deleteFabric(i: number) {
+  if (items.length < 2 || !items[i]) return;
   const open = items[cur].id, gone = items[i].id;
   items.splice(i, 1);
   if (scheduler.playing && playId === gone) togglePlay();
@@ -1859,6 +1986,7 @@ function openTable() {
 /** Go into fabric i: its card grows until it is the grid. */
 function closeTable(i: number) {
   if (!tableOpen || tableBusy) return;
+  closeBin();
   tableBusy = true;
   switchTo(i);
   // The drawer belongs to the table: it slides away the moment the way in begins, not on
@@ -2182,13 +2310,15 @@ window.addEventListener('keydown', (e) => {
   if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); return chooseProjectFile(); }
   if (e.key === 'Escape' && !menu.hidden) return closeMenu();
   if (tableOpen) {
-    // Out on the table: pick with the arrows, Enter goes in, ⌘D duplicates, Delete deletes.
+    // Out on the table: pick with the arrows, Enter goes in, ⌘D duplicates, Delete asks the bin.
+    // While the bin asks, its buttons have the keys (Esc keeps).
+    if (!$('bin-pop').hidden) { if (e.key === 'Escape') closeBin(); return; }
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.key === 'Enter') closeTable(tableSel >= 0 ? tableSel : cur);
     else if (e.key === 'Escape') { if (tableSel >= 0) pickCard(-1); else closeTable(cur); }
     else if (e.key.startsWith('Arrow')) { e.preventDefault(); pickCard(Math.max(0, tableSel + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1))); }
     else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (tableSel >= 0) duplicateFabric(tableSel); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (shelfSel >= 0) void deleteStored(shelfSel); else if (tableSel >= 0) void deleteFabric(tableSel); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); askBin(shelfSel >= 0 ? shelf.fabrics[shelfSel] : tableSel >= 0 ? items[tableSel] : null, true); }
     return;
   }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
