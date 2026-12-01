@@ -3,11 +3,14 @@
 //
 // A project file is that same JSON with a mark saying it is an Orimono project:
 //   { "app": "orimono", "v": 1, "saved": "2026-11-24T…", "fabrics": […], "own": […], "cur": 0,
-//     "bpm": 72, "seen": true, "shelf": { "fabrics": [{ "pattern": …, "bpm": null }], "sounds": [] },
+//     "bpm": 72, "seen": true, "shelf": { "fabrics": [{ "pattern": …, "bpm": null, "x": 22, "y": 14 }], "sounds": [] },
 //     "mix": { "BD": { "db": 0, "mute": false, "solo": false } } }
 // fabrics: each fabric's pattern, its bpm being the tempo it plays at.
 // own: whether each fabric keeps a tempo of its own (its tie to the table's tempo thread cut).
 // cur: the open fabric. bpm: the table's tempo. seen: whether the table has been visited.
+// A stored fabric's x and y (optional) are where it lies in the drawer, in px from its top-left;
+// the drawer's fabrics are listed bottom to top (the last lies on top). Without them it is laid
+// in the first free place.
 //
 // Reading the browser's save is forgiving (a bad fabric is left out, missing parts are filled in),
 // so old saves keep opening. Reading a file is strict: anything wrong and the whole file is refused,
@@ -21,7 +24,7 @@ export const PROJECT_VERSION = 1;
 export const MAX_FABRICS = 99;
 export const FILE_EXT = '.orimono';
 
-export interface Stored { pattern: Pattern; bpm: number | null }
+export interface Stored { pattern: Pattern; bpm: number | null; x?: number; y?: number }
 export type Mix = Partial<Record<RowTag, RowMix>>;
 export interface Project {
   fabrics: Pattern[];
@@ -112,8 +115,10 @@ export function readProject(raw: unknown, strict: boolean): Project | 'newer' | 
   for (const s of shelfIn ?? []) {
     const p = isObj(s) ? (strict ? soundPattern(s.pattern) : parse(s.pattern)) : null;
     const bpm = isObj(s) && bpmOk(s.bpm) ? (s.bpm as number) : null;
+    const placed = isObj(s) && isNum(s.x) && isNum(s.y) && s.x >= 0 && s.y >= 0;
     if (strict && (!p || !isObj(s) || (s.bpm !== null && bpm === null))) return null;
-    if (p) stored.push({ pattern: p, bpm });
+    if (strict && isObj(s) && (s.x !== undefined || s.y !== undefined) && !placed) return null;
+    if (p) stored.push(placed ? { pattern: p, bpm, x: Math.round(s.x as number), y: Math.round(s.y as number) } : { pattern: p, bpm });
   }
   if (!fabrics.length) return null;
   return {

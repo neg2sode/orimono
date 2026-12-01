@@ -65,9 +65,19 @@ describe('a project file', () => {
     it('one fabric is missing its groups', () => { const f = file(); delete f.fabrics[2].groups; refused(f); });
     it('a hit is not a number', () => { const f = file(); f.fabrics[0].threads[0].lanes.BD.slots[0].v = 'loud'; refused(f); });
     it('a stored fabric is broken', () => { const f = file(); f.shelf.fabrics[0].pattern = { threads: [] }; refused(f); });
+    it('a stored fabric\'s place is not a number', () => { const f = file(); f.shelf.fabrics[0].x = 'left'; f.shelf.fabrics[0].y = 10; refused(f); });
     it('the tempo is out of range', () => refused({ ...file(), bpm: 9000 }));
     it('the levels are broken', () => refused({ ...file(), mix: { BD: { db: 'loud' } } }));
     it('own does not match the fabrics', () => refused({ ...file(), own: [true] }));
+  });
+
+  it('keeps where each stored fabric lies in the drawer; one without a place is still fine', () => {
+    const p = sample();
+    p.shelf.fabrics[0] = { ...p.shelf.fabrics[0], x: 140, y: 80 };
+    const got = readFile(projectFile(p));
+    if (!got || got === 'newer') throw new Error('did not open');
+    expect([got.shelf.fabrics[0].x, got.shelf.fabrics[0].y]).toEqual([140, 80]);
+    expect(got.shelf.fabrics[1].x).toBeUndefined();
   });
 
   it('from a newer Orimono is told apart from a broken one', () => {

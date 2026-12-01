@@ -207,7 +207,7 @@ body.at-table #drawer.gulp { animation: gulp 0.45s cubic-bezier(0.3, 0.8, 0.3, 1
 /* Among the threads the drawer is there but 0 high, so it slides in (shut or open, as it was
    left) when the table opens, and slides away the moment the way back in begins. */
 body.at-table #drawer.leaving { height: 0; }
-#shelf { flex: none; display: flex; align-items: center; gap: 10px; height: 220px; padding: 0 22px; overflow-x: auto; overflow-y: hidden;
+#shelf { flex: none; position: relative; height: 220px; overflow-x: auto; overflow-y: hidden;
   background:
     repeating-linear-gradient(92deg, #0000 0 17px, #00000026 17px 18px, #0000 18px 43px, #ffffff07 43px 44px),
     linear-gradient(#241a11, #2c2015);
@@ -221,9 +221,11 @@ body.at-table #drawer.leaving { height: 0; }
 .drawer-lip:hover i { background: linear-gradient(#f3dca4, #b08a44); }
 #drawer.over #shelf { box-shadow: inset 0 12px 16px -8px #000d, inset 0 0 0 2px var(--accent); }
 #drawer.over .drawer-lip i { background: linear-gradient(#fff3cf, #dba868); }
-.stored { flex: none; display: block; cursor: grab; touch-action: none; outline: 1px solid #ffffff24; outline-offset: -1px; }
+.stored { position: absolute; display: block; cursor: grab; touch-action: none; outline: 1px solid #ffffff24; outline-offset: -1px; }
 .stored:hover { outline-color: var(--secondary); }
 .stored.sel { outline-color: var(--bright); }
+.stored.dragging { opacity: 0.3; }
+.shelf-end { position: absolute; top: 0; width: 22px; height: 1px; }
 .stored.ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; box-shadow: 0 10px 30px #000c; outline-color: var(--text); }
 .tempo-thread path.pulse { stroke: var(--text); stroke-width: 2.5; opacity: 1; }
 .tempo-thread { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
