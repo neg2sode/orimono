@@ -1200,7 +1200,7 @@ function drawCloth(cv: HTMLCanvasElement, p: Pattern, w: number, h = CLOTH_H) {
   });
 }
 
-const cardEls = () => [...cards.querySelectorAll<HTMLElement>('.card')];
+const cardEls = () => [...cards.querySelectorAll<HTMLElement>('.card:not(.carried)')];
 const lengthOf = (it: Item) => `${(it.history.current.threads.length * threadSeconds(bpmOf(it))).toFixed(2)} s`;
 
 function markPlaying() {
@@ -1352,6 +1352,9 @@ const clothWidth = (it: Item, pps: number) => Math.max(6, Math.round(it.history.
 // from where it was to where it now is, and a number that rises (or settles) above a short fabric
 // eases there. Set flipNext just before such a change; from: where a dropped fabric was let go.
 let flipNext: { from?: { id: number; rect: DOMRect } } | null = null;
+/** The fabric being carried about the table: its id, where it would land, the element it was
+ * picked up by, and whether its stand-in shows faint (not over the drawer, where it is a copy). */
+let carry: { id: number; to: number; el: HTMLElement; faint: boolean } | null = null;
 const flip = (from?: { id: number; rect: DOMRect }) => { flipNext = { from }; };
 
 function renderTable() {
@@ -1363,12 +1366,18 @@ function renderTable() {
     const id = Number(c.dataset.id), lane = c.querySelector<HTMLElement>('.lane');
     if (c.dataset.id && lane) { const b = c.getBoundingClientRect(); was.set(id, { x: b.left, y: b.top + lane.offsetHeight, lane: lane.offsetHeight }); }
   }
-  cards.replaceChildren();
+  // While a fabric is carried, the table is drawn as it will be if it is let go now: the carried
+  // fabric's stand-in sits (faint) where it would land, numbered as it would be, and the others
+  // have made room. The element it was picked up by stays (unseen), as the pointer is held by it.
+  for (const c of [...cards.children]) if (c !== carry?.el) c.remove();
+  const order = items.slice();
+  if (carry) { const k = order.findIndex((x) => x.id === carry!.id); if (k >= 0) order.splice(carry.to, 0, ...order.splice(k, 1)); }
   const pps = pxPerSecond(), h = CLOTH_H;
   let prevW = Infinity, prevHigh = false;
-  items.forEach((it, i) => {
+  order.forEach((it, i) => {
     const card = document.createElement('div');
-    card.className = `card${i === tableSel ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}${it === doomed ? ' doomed' : ''}`;
+    const standIn = carry?.id === it.id;
+    card.className = `card${items[tableSel] === it ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}${it === doomed ? ' doomed' : ''}${standIn ? ` stand-in${carry!.faint ? ' dragging' : ''}` : ''}`;
     card.dataset.i = String(i);
     card.dataset.id = String(it.id);
     const w = clothWidth(it, pps);
@@ -1470,7 +1479,7 @@ function renderTable() {
     pic.style.height = `${h}px`;
     pic.title = 'Tap to go in; drag to move it, onto the drawer for a copy, or onto the bin';
     card.append(lane, pic);
-    dragCard(card, i);
+    if (!standIn) dragCard(card, i);
     cards.append(card);
     drawCloth(pic, it.history.current, w);
   });
@@ -1844,17 +1853,26 @@ window.addEventListener('resize', () => { if (tableOpen && !tableBusy) renderTab
  * fabric; a tap on the cloth goes into it. */
 function dragCard(card: HTMLElement, i: number) {
   const n = card.querySelector<HTMLElement>('.card-n')!, pic = card.querySelector<HTMLCanvasElement>('.card-pic')!;
-  let grip: HTMLElement | null = null, x0 = 0, y0 = 0, moved = false, to = i, where = 'table';
+  let grip: HTMLElement | null = null, x0 = 0, y0 = 0, moved = false, where = 'table';
   let ghost: HTMLCanvasElement | null = null, home: DOMRect | null = null;
-  const line = document.createElement('div');
-  line.className = 'drop-line';
+  const id = items[i].id;
+  /** Show the table as it would be with the carried fabric let go at to (others slide there). */
+  const preview = (to: number, faint: boolean) => {
+    if (!carry || (carry.to === to && carry.faint === faint)) return;
+    const moving = carry.to !== to;
+    carry.to = to;
+    carry.faint = faint;
+    if (!moving) { cards.querySelector('.stand-in')?.classList.toggle('dragging', faint); return; }
+    flip();
+    renderTable();
+  };
   const lastOne = () => items.length < 2; // the bin won't take the last fabric on the table
   for (const h of [n, pic]) {
     h.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       grip = h;
       h.setPointerCapture(e.pointerId);
-      x0 = e.clientX; y0 = e.clientY; moved = false; to = i; where = 'table';
+      x0 = e.clientX; y0 = e.clientY; moved = false; where = 'table';
     });
     h.addEventListener('pointermove', (e) => {
       if (grip !== h || !h.hasPointerCapture(e.pointerId)) return;
@@ -1871,7 +1889,11 @@ function dragCard(card: HTMLElement, i: number) {
         ghost.getContext('2d')!.drawImage(pic, 0, 0);
         document.body.append(ghost);
         document.body.classList.add('carrying');
-        card.classList.add('dragging');
+        // The fabric lifts out of the table; a faint stand-in takes its place.
+        card.classList.add('carried');
+        carry = { id, to: i, el: card, faint: true };
+        flip({ id, rect: home });
+        renderTable();
       }
       // Held where it was gripped on the cloth; held by the number, near its top edge. Either
       // way it goes where the pointer goes.
@@ -1890,36 +1912,35 @@ function dragCard(card: HTMLElement, i: number) {
       if (refuse && !bin.classList.contains('refuse')) shakeBin(); // once, on the way in
       bin.classList.toggle('refuse', refuse);
       bin.classList.toggle('over', where === 'bin' && !lastOne());
-      card.classList.toggle('dragging', where !== 'drawer');
-      if (where !== 'table') { line.remove(); return; }
-      const place = dropPlace(e.clientX, e.clientY, card);
-      to = place.to;
-      if (place.mark) {
-        line.style.left = `${place.mark.left}px`;
-        line.style.top = `${place.mark.top}px`;
-        line.style.height = `${place.mark.height}px`;
-        if (!line.isConnected) cards.append(line);
-      }
+      // Off the table (over the drawer or the bin) the others go back to how they were.
+      if (where !== 'table') return preview(i, where !== 'drawer');
+      // Over its own stand-in nothing changes: it is already where it would land (and the
+      // others moving under the pointer must not make it hop back and forth).
+      const stand = cards.querySelector<HTMLElement>('.stand-in');
+      const sb = stand?.getBoundingClientRect();
+      if (sb && e.clientX >= sb.left && e.clientX <= sb.right && e.clientY >= sb.top && e.clientY <= sb.bottom) return preview(carry!.to, true);
+      preview(dropPlace(e.clientX, e.clientY, stand ?? undefined).to, true);
     });
     const end = (e: PointerEvent) => {
       if (grip !== h) return;
       grip = null;
       const landed = ghost?.getBoundingClientRect();
-      line.remove();
+      const to = carry?.id === id ? carry.to : i;
       ghost?.remove();
       ghost = null;
+      const wasCarried = carry?.id === id;
+      carry = null;
       document.body.classList.remove('carrying');
-      card.classList.remove('dragging');
       drawer.classList.remove('over');
       $('bin').classList.remove('over', 'refuse');
-      if (moved && e.type === 'pointercancel') return; // taken over by the browser (a scroll): nothing happens
+      if (moved && e.type === 'pointercancel') { if (wasCarried) { flip(); renderTable(); } return; } // taken over by the browser (a scroll): back as it was
       if (!moved) {
         if (h === n) { shelfSel = -1; pickCard(i); }
         else if (e.type === 'pointerup') closeTable(i); // a tap on the cloth goes in (a swipe that scrolled does not)
         return;
       }
       if (where === 'drawer') { gulp(); return storeFabric(i, landed); }
-      if (where === 'bin') { if (lastOne()) shakeBin(); else askBin(items[i]); return; }
+      if (where === 'bin') { if (lastOne()) { shakeBin(); renderTable(); } else askBin(items[i]); return; }
       const open = items[cur].id;
       const [it] = items.splice(i, 1);
       items.splice(to, 0, it);

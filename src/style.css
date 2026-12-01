@@ -264,6 +264,10 @@ body.at-table #drawer.leaving { height: 0; }
 .card-pic:hover { outline-color: var(--secondary); }
 .card.sel .card-pic { outline-color: var(--bright); }
 .card.dragging { opacity: 0.3; }
+/* The element a carried fabric was picked up by: out of the flow and unseen, but kept, as the
+   pointer is held by it. Its stand-in shows where it would land. */
+.card.carried { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
+.card.stand-in { pointer-events: none; }
 .card.dragging .card-n, body.carrying, body.carrying * { cursor: grabbing !important; }
 .card-add { width: 100%; border-style: dashed; border-radius: 0; color: var(--dim); font-size: 20px; }
 /* The shuttle rides the strand; over a fabric a fine line drops through the cloth, and while
