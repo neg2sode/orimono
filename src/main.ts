@@ -1889,10 +1889,11 @@ function dragCard(card: HTMLElement, i: number) {
         ghost.getContext('2d')!.drawImage(pic, 0, 0);
         document.body.append(ghost);
         document.body.classList.add('carrying');
-        // The fabric lifts out of the table; a faint stand-in takes its place.
+        // The fabric lifts out of the table; a faint stand-in takes its place, taking exactly
+        // the same room, so nothing else moves. (No slide here: measured once the fabric had
+        // left the flow, the ones after it seemed to have moved up, and jittered back.)
         card.classList.add('carried');
         carry = { id, to: i, el: card, faint: true };
-        flip({ id, rect: home });
         renderTable();
       }
       // Held where it was gripped on the cloth; held by the number, near its top edge. Either
