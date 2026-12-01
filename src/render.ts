@@ -1,7 +1,7 @@
 // Drawing (§11): each thread is a vertical string in its group's colour, hits are beads whose
 // size is their velocity, and strings wobble when the playhead plucks them.
 
-import { FRONT_X, LABEL_W, cellL, cellR, fibreX, gapX, midX, regionBox, rowY, type Layout, type Target } from './layout';
+import { FRONT_X, LABEL_W, fibreX, gapX, midX, regionBox, rowY, type Layout, type Target } from './layout';
 import { PALETTE, ROWS, UI } from './constants';
 import type { Pattern, Rect } from './model';
 
@@ -10,7 +10,6 @@ export interface ViewState {
   hover: Target;
   rect: Rect | null;
   groupSel: [number, number] | null;
-  drop: { a: number; b: number; idx: number } | null;
   playheadId: number | null;
   hold: { threadId: number; ri: number; slot: number; dx: number } | null;
   /** Touch: the number whose menu is open. */
@@ -689,17 +688,6 @@ export class Renderer {
       }
     });
 
-    // Where dragged groups would land.
-    if (s.drop) {
-      const rest = L.runs.filter((_, i) => i < s.drop!.a || i > s.drop!.b);
-      const x = s.drop.idx < rest.length ? cellL(L, rest[s.drop.idx].start) : cellR(L, n - 1);
-      ctx.strokeStyle = UI.text;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x, L.top - 6);
-      ctx.lineTo(x, L.bandTop + L.bandH + 4);
-      ctx.stroke();
-    }
   }
 }
 

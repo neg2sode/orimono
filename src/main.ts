@@ -151,7 +151,7 @@ const scheduler = new Scheduler(engine, () => items.find((it) => it.id === playI
 const renderer = new Renderer(canvas);
 
 const view: ViewState = {
-  tool: 'draw', hover: { kind: 'none' }, rect: null, groupSel: null, drop: null, playheadId: null, hold: null, stripSel: null, rowSel: null, glow: 0, glowRect: null,
+  tool: 'draw', hover: { kind: 'none' }, rect: null, groupSel: null, playheadId: null, hold: null, stripSel: null, rowSel: null, glow: 0, glowRect: null,
 };
 let lastPointer = 'mouse'; // 'touch' places the number menu a little higher
 let touchColW: number | null = null; // touch number menu open: columns hold still
@@ -440,7 +440,7 @@ function clearSelection() {
   view.rowSel = null;
   view.rect = null;
   view.groupSel = null;
-  view.drop = null;
+  groupPreview = null;
   showActions();
 }
 
@@ -2196,6 +2196,8 @@ function nextFabric() {
 
 // ---------------------------------------------------------------- pointer gestures
 
+/** While groups are dragged along the band: the threads as they will be if let go now (drawn instead). */
+let groupPreview: Pattern | null = null;
 type Gesture =
   | { kind: 'draw'; mode: 'fill' | 'erase'; x0: number; y0: number; last: string; timer: number; ti: number; ri: number; slot: number; before: number | null }
   | { kind: 'pluck'; ti: number; ri: number; slot: number; x0: number; v0: number }
@@ -2203,7 +2205,7 @@ type Gesture =
   | { kind: 'tap-in'; region: Rect }
   | { kind: 'band-select'; anchor: number }
   | { kind: 'row-select'; anchor: number }
-  | { kind: 'band-move'; a: number; b: number; x0: number; moved: boolean; run: number }
+  | { kind: 'band-move'; a: number; b: number; x0: number; moved: boolean; run: number; L0: Layout; idx: number }
   | { kind: 'strip'; target: Target | { kind: 'num'; ti: number } };
 
 let gesture: Gesture | null = null;
@@ -2295,7 +2297,7 @@ canvas.addEventListener('pointerdown', (e) => {
     view.rowSel = null;
     const sel = view.groupSel;
     if (sel && t.run >= sel[0] && t.run <= sel[1] && !e.shiftKey) {
-      gesture = { kind: 'band-move', a: sel[0], b: sel[1], x0: x, moved: false, run: t.run };
+      gesture = { kind: 'band-move', a: sel[0], b: sel[1], x0: x, moved: false, run: t.run, L0: layout, idx: sel[0] };
     } else if (sel && e.shiftKey) {
       view.groupSel = [Math.min(sel[0], t.run), Math.max(sel[1], t.run)];
       gesture = { kind: 'band-select', anchor: sel[0] <= t.run ? sel[0] : sel[1] };
@@ -2390,7 +2392,16 @@ canvas.addEventListener('pointermove', (e) => {
   } else if (g.kind === 'band-move') {
     if (Math.abs(x - g.x0) > 6) g.moved = true;
     if (g.moved) {
-      view.drop = { a: g.a, b: g.b, idx: dropIndex(layout, x, g.a, g.b) };
+      // The others make room as it goes: the threads are drawn as they will be if it is let go
+      // now, and every string glides to its new place. Where it would land is judged against
+      // the layout as it was when the groups were picked up, which never moves, so nothing
+      // hops back and forth.
+      const idx = dropIndex(g.L0, x, g.a, g.b);
+      if (idx !== g.idx) {
+        g.idx = idx;
+        groupPreview = idx === g.a ? null : moveGroups(pattern(), g.a, g.b, idx);
+        view.groupSel = [idx, idx + (g.b - g.a)]; // the moved groups stay picked, where they would land
+      }
       actions.hidden = true;
       canvas.style.cursor = 'grabbing';
     }
@@ -2419,14 +2430,15 @@ function endGesture(e: PointerEvent) {
     view.hold = null;
     history.end();
   } else if (g.kind === 'band-move') {
-    if (g.moved && view.drop) {
-      const idx = view.drop.idx;
-      history.apply(moveGroups(pattern(), g.a, g.b, idx));
-      view.groupSel = [idx, idx + (g.b - g.a)];
-    } else if (!g.moved) {
+    groupPreview = null;
+    if (g.moved && e.type === 'pointercancel') {
+      view.groupSel = [g.a, g.b]; // taken over by the browser: back as it was
+    } else if (g.moved) {
+      if (g.idx !== g.a) history.apply(moveGroups(pattern(), g.a, g.b, g.idx));
+      view.groupSel = [g.idx, g.idx + (g.b - g.a)];
+    } else {
       view.groupSel = [g.run, g.run];
     }
-    view.drop = null;
     showActions();
   } else if (g.kind === 'strip') {
     const again = atEndAnchor(x, y) && g.target.kind === 'front';
@@ -2517,13 +2529,13 @@ function frame() {
 }
 function tick() {
   if (tableOpen && !tableBusy) { moveShuttle(); return; } // the grid is out of sight
-  const p = pattern();
+  const real = pattern();
   const nowMs = performance.now(), dt = Math.min(100, nowMs - lastFrame);
   lastFrame = nowMs;
   if (fibre) {
     // Undo or redo can take the region away from under the view: then the view is back outside.
     const r = fibre.region;
-    const there = fibre.ids.every((id, i) => p.threads[r.t0 + i]?.id === id);
+    const there = fibre.ids.every((id, i) => real.threads[r.t0 + i]?.id === id);
     if (!there || (zoomGoal === 1 && !allZoomed(r))) { fibre = null; zoomU = zoomGoal = 0; updateLevel(); }
   }
   if (zoomU !== zoomGoal) {
@@ -2531,6 +2543,7 @@ function tick() {
     zoomU = zoomGoal > zoomU ? Math.min(1, zoomU + step) : Math.max(0, zoomU - step);
     if (zoomU === 0) fibre = null;
   }
+  const p = groupPreview ?? real; // while groups are dragged: the threads as they will be
   layout = computeLayout(p, diveSize?.w ?? stage.clientWidth, diveSize?.h ?? stage.clientHeight, stripAnchor?.colW ?? touchColW ?? undefined,
     fibre ? { region: fibre.region, u: ease(zoomU) } : undefined);
   if (stripAnchor && !gesture) view.hover = hitTest(layout, p, stripAnchor.x, stripAnchor.y);
