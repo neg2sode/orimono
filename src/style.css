@@ -316,18 +316,22 @@ body.at-table #drawer.leaving { height: 0; }
 body.at-table .thread-tool { display: none; }
 #bin-wrap { position: fixed; right: calc(22px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 55; width: 76px; height: 76px; pointer-events: none; }
 #bin { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; color: var(--text);
-  background: var(--panel); border: 1.5px dashed var(--secondary); box-shadow: 0 6px 20px #000a;
+  background: var(--panel); border: 1.5px solid #333; box-shadow: 0 8px 24px #000b, 0 2px 6px #0008; /* floating, like a card */
   opacity: 0; transform: scale(0.4) translateY(30px);
   transition: opacity 0.18s, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), border-color 0.15s, color 0.15s, background 0.15s; }
 body.at-table.carrying #bin, #bin-wrap.asking #bin { opacity: 1; transform: none; }
 #bin svg { width: 32px; height: 32px; overflow: visible; }
 #bin path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #bin .bin-lid { transform-origin: 20px 6.5px; transform: rotate(10deg) translateY(-1px); transition: transform 0.2s cubic-bezier(0.3, 1.6, 0.5, 1); }
-#bin.over, #bin-wrap.asking #bin { border-color: var(--warn); border-style: solid; color: var(--warn); background: #2b2020; }
-#bin.over { transform: scale(1.12); }
+#bin.over, #bin-wrap.asking #bin { border-color: var(--warn); color: var(--warn); background: #2b2020; }
+body.at-table.carrying #bin.over { transform: scale(1.12); }
 #bin.over .bin-lid { transform: rotate(38deg) translate(1px, -2px); }
-#bin.no { animation: bin-no 0.35s; }
-@keyframes bin-no { 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
+/* The last fabric on the table can't go: the bin draws back, slams its lid shut and shakes its
+   head hard. */
+body.at-table #bin.refuse, body.at-table.carrying #bin.refuse { transform: scale(0.9); border-color: var(--warn); color: var(--warn); }
+#bin.refuse .bin-lid { transform: translateY(1px); transition-duration: 0.08s; }
+#bin.no { animation: bin-no 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes bin-no { 10%, 90% { translate: -2px 0; } 20%, 80% { translate: 5px 0; } 30%, 50%, 70% { translate: -10px 0; } 40%, 60% { translate: 10px 0; } }
 #bin-pop {
   position: absolute; bottom: calc(100% + 12px); right: 0; width: 220px; pointer-events: auto;
   background: var(--panel); border: 1px solid #00000060; border-radius: 8px; box-shadow: 0 6px 18px #0008;

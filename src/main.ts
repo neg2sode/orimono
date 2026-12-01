@@ -1777,10 +1777,12 @@ function dragCard(card: HTMLElement, i: number) {
       // Over the drawer a copy goes in (the fabric stays, so it stops looking faint); over the
       // bin it would go; anywhere else it lands among the other fabrics.
       where = dropTarget(e.clientX, e.clientY);
-      shrinkGhost(ghost, e.clientX, e.clientY, where !== 'table');
+      shrinkGhost(ghost, e.clientX, e.clientY, where !== 'table'); // over the bin always, so a refusal is seen too
       drawer.classList.toggle('over', where === 'drawer');
       const bin = $('bin');
-      if (where === 'bin' && lastOne() && !bin.classList.contains('over')) { bin.classList.remove('no'); void bin.offsetWidth; bin.classList.add('no'); }
+      const refuse = where === 'bin' && lastOne();
+      if (refuse && !bin.classList.contains('refuse')) shakeBin(); // once, on the way in
+      bin.classList.toggle('refuse', refuse);
       bin.classList.toggle('over', where === 'bin' && !lastOne());
       card.classList.toggle('dragging', where !== 'drawer');
       if (where !== 'table') { line.remove(); return; }
@@ -1802,7 +1804,7 @@ function dragCard(card: HTMLElement, i: number) {
       document.body.classList.remove('carrying');
       card.classList.remove('dragging');
       drawer.classList.remove('over');
-      $('bin').classList.remove('over');
+      $('bin').classList.remove('over', 'refuse');
       if (moved && e.type === 'pointercancel') return; // taken over by the browser (a scroll): nothing happens
       if (!moved) {
         if (h === n) { shelfSel = -1; pickCard(i); }
@@ -1810,7 +1812,7 @@ function dragCard(card: HTMLElement, i: number) {
         return;
       }
       if (where === 'drawer') { gulp(); return storeFabric(i); }
-      if (where === 'bin') { if (!lastOne()) askBin(items[i]); return; }
+      if (where === 'bin') { if (lastOne()) shakeBin(); else askBin(items[i]); return; }
       const open = items[cur].id;
       const [it] = items.splice(i, 1);
       items.splice(to, 0, it);
@@ -1841,23 +1843,29 @@ function closeBin() {
 function askBin(what: Item | Stored | null, byKey = false) {
   closeBin();
   if (!what) return;
-  const bin = $('bin');
   const onTable = 'history' in what;
-  if (onTable && items.length < 2) { bin.classList.remove('no'); void bin.offsetWidth; bin.classList.add('no'); return; }
+  if (onTable && items.length < 2) return shakeBin();
   const pic = $<HTMLCanvasElement>('bin-pic');
   const p = onTable ? what.history.current : what.pattern;
   const w = Math.max(24, Math.min(196, p.threads.length * 6)), h = 44;
   pic.style.width = `${w}px`;
   pic.style.height = `${h}px`;
   drawCloth(pic, p, w, h);
-  $('bin-text').innerHTML = onTable
-    ? `Delete fabric ${items.indexOf(what) + 1}?<br /><small>It can't be brought back.</small>`
-    : `Delete it from the drawer?<br /><small>It can't be brought back.</small>`;
+  $('bin-text').innerHTML = `Delete it?<br /><small>It can't be brought back.</small>`;
   doomed = what;
   binPop.hidden = false;
   $('bin-wrap').classList.add('asking');
   renderTable();
   if (byKey) $('bin-keep').focus({ preventScroll: true }); // from the keyboard, the keys go to Keep / Delete
+}
+/** The bin shakes its head: the last fabric on the table can't go. (Seen also from the keyboard:
+ * the bin rises for the shake and sinks again.) */
+function shakeBin() {
+  const bin = $('bin'), wrap = $('bin-wrap');
+  bin.classList.remove('no');
+  void bin.offsetWidth;
+  bin.classList.add('no');
+  if (!document.body.classList.contains('carrying')) { wrap.classList.add('asking'); window.setTimeout(() => { if (binPop.hidden) wrap.classList.remove('asking'); }, 700); }
 }
 $('bin').addEventListener('animationend', () => $('bin').classList.remove('no'));
 $('bin-keep').onclick = closeBin;
