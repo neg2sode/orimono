@@ -1497,7 +1497,6 @@ function renderTable() {
   renderShelf();
   table.scrollTop = scroll;
   if (anim) slideCards(anim, was);
-  table.classList.toggle('fits', table.scrollHeight <= table.clientHeight); // nothing to scroll: a touch on the cloth only drags
   markPlaying();
   updatePanel();
 }
@@ -1874,16 +1873,42 @@ function dragCard(card: HTMLElement, i: number) {
     renderTable();
   };
   const lastOne = () => items.length < 2; // the bin won't take the last fabric on the table
+  // On a touchscreen a swipe up or down on the cloth scrolls the table, so the cloth is lifted
+  // by resting a finger on it for a moment, like moving an app on a phone's home screen: it pops
+  // up, and then follows in any direction. (A sideways swipe lifts it at once: that never
+  // scrolls.) The number, and the mouse, pick up straight away. (neg2sode, 1 Dec 2026: the one
+  // touch-only difference, chosen over making the table scroll only from the gaps.)
+  let lifted = false, held = false, holdTimer = 0;
+  const unlift = () => { window.clearTimeout(holdTimer); pic.classList.remove('lifted'); };
+  pic.addEventListener('touchmove', (e) => { if (grip === pic && lifted) e.preventDefault(); }, { passive: false }); // lifted: no scrolling
+  pic.addEventListener('contextmenu', (e) => e.preventDefault());
   for (const h of [n, pic]) {
     h.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       grip = h;
       h.setPointerCapture(e.pointerId);
-      x0 = e.clientX; y0 = e.clientY; moved = false; where = 'table';
+      x0 = e.clientX; y0 = e.clientY; moved = false; where = 'table'; held = false;
+      lifted = h === n || e.pointerType !== 'touch';
+      window.clearTimeout(holdTimer);
+      if (!lifted) holdTimer = window.setTimeout(() => {
+        if (grip !== pic || moved) return;
+        lifted = held = true;
+        pic.classList.add('lifted');
+        navigator.vibrate?.(8);
+      }, 320);
     });
     h.addEventListener('pointermove', (e) => {
       if (grip !== h || !h.hasPointerCapture(e.pointerId)) return;
-      if (Math.hypot(e.clientX - x0, e.clientY - y0) > 6) moved = true;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (Math.hypot(dx, dy) > 6) {
+        if (!lifted) {
+          // Moved before the hold: sideways lifts it; up or down is a scroll, and is left alone.
+          if (Math.abs(dx) <= Math.abs(dy)) { unlift(); grip = null; return; }
+          lifted = true;
+        }
+        if (!moved) unlift();
+        moved = true;
+      }
       if (!moved) return;
       // Picked up: a copy of its cloth follows the pointer (over everything, the drawer too),
       // and the fabric itself waits, faint, in its place.
@@ -1938,6 +1963,7 @@ function dragCard(card: HTMLElement, i: number) {
     const end = (e: PointerEvent) => {
       if (grip !== h) return;
       grip = null;
+      unlift();
       const landed = ghost?.getBoundingClientRect();
       const to = carry?.id === id ? carry.to : i;
       ghost?.remove();
@@ -1950,7 +1976,7 @@ function dragCard(card: HTMLElement, i: number) {
       if (moved && e.type === 'pointercancel') { if (wasCarried) { flip(); renderTable(); } return; } // taken over by the browser (a scroll): back as it was
       if (!moved) {
         if (h === n) { shelfSel = -1; pickCard(i); }
-        else if (e.type === 'pointerup') closeTable(i); // a tap on the cloth goes in (a swipe that scrolled does not)
+        else if (e.type === 'pointerup' && !held) closeTable(i); // a tap on the cloth goes in (not a swipe that scrolled, nor a hold let go)
         return;
       }
       if (where === 'drawer') { gulp(); return storeFabric(i, landed); }
