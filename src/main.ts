@@ -1194,6 +1194,12 @@ function showActions() {
 
 function place(x: number, y: number) {
   actions.hidden = false;
+  // Measured where it has the whole width (an absolute box is otherwise squeezed by wherever it
+  // was last shown, which broke button words onto a second line only some of the time), and on
+  // one line always: if it doesn't fit as it is, the buttons draw in a little. (neg2sode, 3 Dec 2026)
+  actions.style.left = '0px';
+  actions.classList.remove('tight');
+  if (actions.offsetWidth > layout.width - 16) actions.classList.add('tight');
   const w = actions.offsetWidth;
   actions.style.left = `${Math.max(8, Math.min(layout.width - w - 8, x - w / 2))}px`;
   actions.style.top = `${Math.max(4, y)}px`;

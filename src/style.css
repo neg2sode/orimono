@@ -120,6 +120,7 @@ button.danger:hover { border-color: var(--warn); color: var(--warn); }
   box-shadow: 0 6px 18px #0008; z-index: 2;
 }
 #actions .hint { color: var(--dim); font-size: 12px; padding: 0 6px; }
+#actions button, #actions .hint { white-space: nowrap; flex: none; }
 #actions button.danger:hover { border-color: var(--warn); color: var(--warn); }
 
 #loading {
@@ -153,7 +154,11 @@ button:focus:not(:focus-visible) { outline: none; }
 @media (pointer: coarse) {
   #actions { gap: 8px; padding: 8px; }
   #actions button { min-height: 44px; min-width: 44px; padding: 10px 14px; font-size: 15px; }
+  #actions.tight { gap: 5px; padding: 6px; }
+  #actions.tight button { padding: 10px 8px; font-size: 14px; }
 }
+#actions.tight:not(.mix) { gap: 4px; }
+#actions.tight button { padding-left: 7px; padding-right: 7px; }
 
 /* Row actions: faders. Small: the slider keeps the browser's look, scaled down with zoom.
    The row names match the grid's row tags exactly (30 × 16, 10px). */
