@@ -279,6 +279,20 @@ body.at-table #drawer.leaving { height: 0; }
 .card.carried { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
 .card.stand-in { pointer-events: none; }
 .card.dragging .card-n, body.carrying, body.carrying * { cursor: grabbing !important; }
+/* Several fabrics picked (on a computer): carried together, the copy under the pointer looks like
+   a small stack and a count rides beside the pointer, as in Finder. Their bows are cut or tied
+   one fabric at a time, so with several picked the bows don't offer it. */
+.stored.ghost.many { box-shadow: 5px -5px 0 -1px #3a3a3a, 10px -10px 0 -2px #2c2c2c, 0 10px 30px #000c; }
+.carry-count { position: fixed; left: 0; top: 0; z-index: 61; pointer-events: none; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box;
+  border-radius: 11px; background: var(--accent); color: var(--text); font-weight: 600; font-size: 12px; line-height: 22px; text-align: center; box-shadow: 0 2px 8px #0009; }
+#cards.many .card.sel .tie { cursor: grab; }
+#cards.many .card.sel .tie:hover, #cards.many .card.sel .tie.armed { background: none; }
+#cards.many .card.sel .tie:hover::after, #cards.many .card.sel .tie.armed::after { opacity: 0; }
+#bin-pic.many { box-shadow: 4px -4px 0 -1px #3a3a3a, 8px -8px 0 -2px #2c2c2c; }
+/* The box dragged over the bare table to pick fabrics: drawn like the grid's selection, and it
+   fades away when let go. */
+.lasso { position: fixed; z-index: 50; pointer-events: none; border: 1px dashed var(--bright); background: rgba(191, 191, 191, 0.06); transition: opacity 0.22s ease-out; }
+.lasso.fading { opacity: 0; }
 .card-add { width: 100%; border-style: dashed; border-radius: 0; color: var(--dim); font-size: 20px; }
 /* The shuttle rides the strand; over a fabric a fine line drops through the cloth, and while
    it moves its thread trails behind. */
