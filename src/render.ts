@@ -1,8 +1,8 @@
 // Drawing (§11): each thread is a vertical string in its group's colour, hits are beads whose
 // size is their velocity, and strings wobble when the playhead plucks them.
 
-import { FRONT_X, LABEL_W, fibreX, gapX, midX, regionBox, rowY, type Layout, type Target } from './layout';
-import { PALETTE, ROWS, UI } from './constants';
+import { FRONT_X, LABEL_W, fibreX, gapX, gapZone, midX, regionBox, rowY, type Layout, type Target } from './layout';
+import { PALETTE, ROWS, SCISSORS, UI } from './constants';
 import type { Pattern, Rect } from './model';
 
 export interface ViewState {
@@ -549,7 +549,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const h = s.hover;
-    const pillW = Math.min(26, L.colW - 6), pillH = L.numH / 2 - 4;
+    const pillW = Math.min(26, L.colW - 6, Math.max(10, L.colW - 2 * gapZone(L) - 2)), pillH = L.numH / 2 - 4;
     // Inside a region the fibres get their own count, 1 to the last fibre of the region, when
     // every row in it has the same number of fibres. Thread numbers fade away there.
     const reg = L.region;
@@ -599,6 +599,7 @@ export class Renderer {
         if (!s.full) ctx.fillText('+', x, L.numTop + L.numH * 0.25);
         ctx.fillStyle = top ? UI.dim : UI.warn;
         ctx.fillText('–', x, L.numTop + L.numH * 0.75);
+        tooltip(ctx, x + pillW / 2 + 4, L.numTop - 4, top ? 'add a thread' : 'delete this thread');
         continue;
       }
       const picked = s.stripSel === ti;
@@ -633,7 +634,7 @@ export class Renderer {
         ctx.font = `600 14px ${FONT}`;
         ctx.fillStyle = UI.text;
         ctx.fillText('+', px, ny + 0.5);
-        tooltip(ctx, px - pillW / 2, L.numTop - 4, 'add a cell', 'left');
+        tooltip(ctx, px - pillW / 2, L.numTop - 4, 'add a thread', 'left');
         if (Math.abs(x - s.endX) < 24) continue; // it stands where the group "+" was
       }
       const hot = h.kind === end && s.endAdds !== end;
@@ -666,7 +667,7 @@ export class Renderer {
       ctx.fillRect(x - 8, ny - 8, 16, 16);
       ctx.fillStyle = h.kind === 'split' ? UI.text : UI.play;
       ctx.font = `600 13px ${FONT}`;
-      ctx.fillText(h.kind === 'split' ? '✂' : '⋈', x, ny);
+      ctx.fillText(h.kind === 'split' ? SCISSORS : '⋈', x, ny);
       tooltip(ctx, x + 10, L.numTop - 4, h.kind === 'split' ? 'split here' : 'merge');
     }
 

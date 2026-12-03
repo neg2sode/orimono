@@ -3,7 +3,7 @@ import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/600.css';
 import './style.css';
 
-import { BPM_MAX, BPM_MIN, DEFAULT_VELOCITY, MAX_ZOOM, PALETTE, ROWS, threadSeconds, type RowTag } from './constants';
+import { BPM_MAX, BPM_MIN, DEFAULT_VELOCITY, MAX_ZOOM, PALETTE, ROWS, SCISSORS, threadSeconds, type RowTag } from './constants';
 import { openPicker, restoreAccent, setAccent } from './picker';
 import { Engine, type RowMix } from './audio';
 import { History } from './history';
@@ -1168,12 +1168,12 @@ function showActions() {
       showActions();
     };
     actions.append(
-      button('+ cell', () => keep(insertAfter(p, ti), ti), { disabled: !roomForCell() }),
-      button('– cell', () => keep(deleteCell(p, ti), n > 1 ? Math.min(ti, n - 2) : null), { danger: true, disabled: n <= 1 }),
+      button('+ thread', () => keep(insertAfter(p, ti), ti), { disabled: !roomForCell() }),
+      button('– thread', () => keep(deleteCell(p, ti), n > 1 ? Math.min(ti, n - 2) : null), { danger: true, disabled: n <= 1 }),
       ...(ti < n - 1
         ? [isBoundary(p, ti + 1)
           ? button('⋈ merge with next', () => keep(merge(p, ti + 1), ti))
-          : button(`✂ split after ${ti + 1}`, () => keep(split(p, ti + 1), ti))]
+          : button(`${SCISSORS} split after ${ti + 1}`, () => keep(split(p, ti + 1), ti))]
         : []),
     );
     place(L.xs[ti], L.numTop - 60);
@@ -1611,7 +1611,7 @@ function renderTable() {
     const label = () => {
       tie.title = !picked ? "A bow in the tie to the table's tempo. Pick the fabric's number to cut or tie it"
         : it.bpm === null ? 'Cut: this fabric keeps a tempo of its own (set it inside, with the tempo knob)' : `Tie: follow the table's tempo again (its own is ${it.bpm} BPM)`;
-      tie.dataset.mark = it.bpm === null ? '✂' : '⋈';
+      tie.dataset.mark = it.bpm === null ? SCISSORS : '⋈';
       n.title = `Fabric ${i + 1}, ${lengthOf(it)}${it.bpm !== null ? `, own tempo ${it.bpm} BPM` : ''}. Tap to pick; drag to move it, onto the drawer for a copy, or onto the bin`;
     };
     label();
@@ -1682,7 +1682,7 @@ function renderTable() {
   add.style.width = '44px';
   const plus = button('+', addFabric);
   plus.className = 'card-add';
-  plus.title = 'A new fabric at the end: one cell, to grow as you like';
+  plus.title = 'A new fabric at the end: one thread, to grow as you like';
   plus.style.height = `${h}px`;
   add.append(plus);
   cards.append(add);

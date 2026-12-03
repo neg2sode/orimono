@@ -54,3 +54,7 @@ export const DEFAULT_BPM = 72;
 
 /** Seconds per thread (base cell): one beat = 4 threads (§4.1). */
 export const threadSeconds = (bpm: number) => 60 / (bpm * 4);
+
+/** The split mark, always as a plain glyph: iOS otherwise draws a bare ✂ as a red emoji. The
+ * text-style selector (U+FE0E) asks for the glyph, as on a computer. (neg2sode, 3 Dec 2026) */
+export const SCISSORS = '✂︎';

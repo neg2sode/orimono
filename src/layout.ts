@@ -190,7 +190,7 @@ export function hitTest(L: Layout, p: Pattern, x: number, y: number): Target {
   }
   if (y >= L.numTop && y < L.numTop + L.numH) {
     // Gaps get a zone either side of the boundary; numbers get the rest.
-    const zone = Math.max(4, Math.min(8, L.colW * 0.22));
+    const zone = gapZone(L);
     if (x < gapX(L, 0) + Math.min(zone, 4)) return x > 4 ? { kind: 'front' } : { kind: 'none' };
     if (x > gapX(L, n) + 6) return { kind: 'none' };
     // Numbers sit under their strings; ✂ and ⋈ sit halfway between two numbers.
@@ -206,6 +206,11 @@ export function hitTest(L: Layout, p: Pattern, x: number, y: number): Target {
   }
   return { kind: 'none' };
 }
+
+/** How far either side of the halfway point between two numbers the ✂/⋈ target reaches (with a
+ * pointer). Widened on 3 Dec 2026 (neg2sode): splitting and merging got a little more room, adding
+ * and deleting threads a little less. */
+export const gapZone = (L: Layout) => Math.max(4, Math.min(13, L.colW * 0.27));
 
 /** Touch: the number nearest to x (or the front "+"), ignoring the fine gap zones. */
 export function touchStripTarget(L: Layout, x: number): { kind: 'front' } | { kind: 'num'; ti: number } {
