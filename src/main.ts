@@ -739,14 +739,17 @@ async function copyText(text: string): Promise<boolean> {
 // there is none, the link is copied. It follows what the browser can do, not the device.
 const canShare = () => typeof navigator.share === 'function';
 $('share').onclick = async () => {
-  const url = `${location.origin}${location.pathname}#${packFabric(pattern(), bpmOf(items[cur]))}`;
+  // The beat is taken as it is at this moment: the link is frozen, and later changes stay here.
+  const snap = structuredClone(pattern());
+  const url = `${location.origin}${location.pathname}#${packFabric(snap, bpmOf(items[cur]))}`;
   // The first time, say what a link holds.
   const first = !localStorage.getItem(SHARED_KEY);
-  const holds = 'It shares only the beat: this fabric\'s notes and tempo.';
+  const holds = 'It shares only the beat: this fabric\'s notes and tempo, as they are now.';
   if (canShare()) {
     try {
       await navigator.share({ title: 'Orimono', url });
       localStorage.setItem(SHARED_KEY, '1');
+      wrapGift(snap); // once the share sheet has gone, never under it
       if (first) toast(`A link ${holds.slice(3)}`, 6000);
       return;
     } catch (err) {
@@ -756,8 +759,69 @@ $('share').onclick = async () => {
   }
   if (!(await copyText(url))) { window.prompt('Copy this link:', url); return; } // only if copying is impossible
   localStorage.setItem(SHARED_KEY, '1');
-  toast(first ? `Link copied. ${holds}` : 'Link copied.', first ? 6000 : 2000);
+  wrapGift(snap);
+  toast(first ? `Link copied. ${holds}` : 'Link copied: the beat as it is now.', first ? 6000 : 2400);
 };
+/** A link is a parcel: a little copy of the cloth drops into the gift box from the first launch,
+ * the lid shuts, and the box hops and floats away, so a link is seen to be wrapped as it was
+ * then, and later changes stay here. Played once the beat has gone (after the share sheet
+ * closes, or as the link is copied), so it never meets the share sheet. (neg2sode, 3 Dec 2026) */
+function wrapGift(p: Pattern) {
+  const src = document.getElementById('gift');
+  if (!src || still()) return;
+  const btn = $('share').getBoundingClientRect(), area = stage.getBoundingClientRect();
+  const W = 92, H = W * 0.9, scale = W / 200; // the box's svg is 200 wide in its own units
+  const parcel = document.createElement('div');
+  parcel.className = 'parcel';
+  const box = src.cloneNode(true) as SVGElement;
+  box.removeAttribute('id');
+  box.setAttribute('width', String(W));
+  box.setAttribute('height', String(H));
+  // Beside the Share button, on the side with room (below it when the toolbar is at the top),
+  // kept on screen.
+  const left = Math.max(8, Math.min(window.innerWidth - W - 8, btn.left + btn.width / 2 - W / 2));
+  const below = btn.top < window.innerHeight / 2;
+  const top = below ? btn.bottom + 18 : Math.max(8, btn.top - H - 18);
+  parcel.style.cssText = `left:${left}px;top:${top}px;width:${W}px;height:${H}px`;
+  parcel.append(box);
+  // The cloth, as it is: from over the grid, down into the box's open top.
+  const n = p.threads.length, cw = Math.min(area.width * 0.6, Math.max(240, n * 18)), ch = Math.min(130, area.height * 0.4);
+  const cloth = document.createElement('canvas');
+  cloth.className = 'parcel-cloth';
+  drawCloth(cloth, p, cw, ch);
+  cloth.style.cssText = `width:${cw}px;height:${ch}px;left:${area.left + area.width / 2 - cw / 2}px;top:${area.top + area.height / 2 - ch / 2}px`;
+  document.body.append(cloth, parcel);
+  const mouth = { x: left + (70 + 30) * scale, y: top + (66 + 34) * scale };
+  const c0 = cloth.getBoundingClientRect();
+  const into = `translate(${mouth.x - (c0.left + c0.width / 2)}px, ${mouth.y - (c0.top + c0.height / 2)}px) scale(${(W * 0.5) / cw})`;
+  parcel.animate([{ opacity: 0, transform: 'translateY(14px) scale(0.6)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)', fill: 'backwards' });
+  const drop = cloth.animate([
+    { opacity: 0, transform: 'scale(0.92)' },
+    { opacity: 1, transform: 'scale(1.04)', offset: 0.12 },
+    { opacity: 1, transform: 'none', offset: 0.3 },
+    { opacity: 1, transform: into, offset: 0.85 },
+    { opacity: 0, transform: `${into} translateY(${ch * 0.4}px)` },
+  ], { duration: 1000, easing: 'cubic-bezier(0.5, 0, 0.3, 1)', fill: 'forwards' });
+  void drop.finished.then(() => {
+    cloth.remove();
+    parcel.classList.add('shut'); // the lid comes down, the box squashes a little
+    window.setTimeout(() => {
+      // A hop, then into the Share button, as if posted.
+      const dx = btn.left + btn.width / 2 - (left + W / 2), dy = btn.top + btn.height / 2 - (top + H / 2);
+      const up = parcel.animate([
+        { transform: 'none', opacity: 1 },
+        { transform: 'translateY(6px) scale(1.06, 0.9)', opacity: 1, offset: 0.15 },
+        { transform: `translate(${dx * 0.2}px, ${dy * 0.2 - 26}px) rotate(-6deg)`, opacity: 1, offset: 0.45 },
+        { transform: `translate(${dx}px, ${dy}px) rotate(4deg) scale(0.15)`, opacity: 0 },
+      ], { duration: 800, easing: 'cubic-bezier(0.4, 0, 0.4, 1)', fill: 'forwards' });
+      void up.finished.then(() => {
+        // The button takes it with a little nod.
+        $('share').animate([{ transform: 'none' }, { transform: 'scale(1.08)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+      });
+      void up.finished.then(() => parcel.remove());
+    }, 420);
+  });
+}
 
 // ---------------------------------------------------------------- the menu: project file and credits
 

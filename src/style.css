@@ -445,6 +445,14 @@ body.intro .gift-lid { animation: gift-open 0.8s 1.65s both cubic-bezier(0.3, 0,
 body.intro .gift-base { transform-origin: 50% 100%; animation: gift-squash 0.5s 1.65s both; }
 body.intro .welcome-card { animation: card-in 0.7s 4.1s both; }
 /* Tapping the box closes and opens it, just to play (main.ts). */
+/* Share: the same gift box, small, wraps a copy of the cloth and floats away. */
+.parcel, .parcel-cloth { position: fixed; z-index: 65; pointer-events: none; }
+.parcel svg { display: block; overflow: visible; }
+.parcel svg * { transform-box: fill-box; }
+.parcel .gift-lid { transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.parcel.shut .gift-lid { transform: none; }
+.parcel.shut .gift-base { transform-origin: 50% 100%; animation: gift-squash 0.4s 0.12s; }
+.parcel-cloth { outline: 1px solid #ffffff24; outline-offset: -1px; box-shadow: 0 10px 30px #000c; }
 #gift { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #gift .gift-lid { transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
 #gift.shut .gift-lid { transform: none; }
