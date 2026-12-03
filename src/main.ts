@@ -111,13 +111,22 @@ if (!items.length) items = [makeItem(fresh())];
 // A link (the part of the address after "#") holds one fabric. It arrives as a new fabric at
 // the end of the table and is the one shown; nothing already here is changed. If all there is
 // here is the untouched opening fabric, the linked one takes its place, tempo and all.
+// If the very same beat (notes, groups, colours and tempo) is already on the table, as when a
+// link you shared is opened again, nothing is added: that fabric is opened instead. A link is
+// frozen when it is made, so a fabric changed since then is a different beat, and the link's
+// version arrives as a new fabric. The drawer doesn't count: a match there still lands a copy
+// on the table, as opening a link means playing it now. (neg2sode, 3 Dec 2026)
 let arrivalNote = '';
 if (location.hash.length > 1) {
   const got = unpackFabric(location.hash.slice(1));
   const blank = (p: Pattern) => p.threads.length === 16 && Object.keys(p.groups).length === 4 && p.threads.every((t) => !Object.keys(t.lanes).length);
+  const twin = got && got !== 'newer' ? items.findIndex((it) => packFabric(it.history.current, bpmOf(it)) === packFabric(got.pattern, got.bpm)) : -1;
   if (got === 'newer') arrivalNote = 'This link was made by a newer Orimono. Reload the page, then open the link again.';
   else if (!got) arrivalNote = "This link couldn't be opened: part of it may be missing.";
-  else if (items.length === 1 && blank(items[0].history.current) && !shelf.fabrics.length) {
+  else if (twin >= 0) {
+    cur = twin;
+    arrivalNote = `This beat is already on your table (fabric ${twin + 1}), so it wasn't added again. Here it is.`;
+  } else if (items.length === 1 && blank(items[0].history.current) && !shelf.fabrics.length) {
     items = [makeItem(got.pattern)];
     projectBpm = got.bpm;
     cur = 0;
