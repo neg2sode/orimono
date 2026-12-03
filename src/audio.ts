@@ -156,13 +156,32 @@ export class Engine {
     return { session: session()?.type ?? 'n/a', baseLatency: c.baseLatency, outputLatency: c.outputLatency, renewals: this.renewals };
   }
 
+  private ready = false;
+
   async load(base = `${import.meta.env.BASE_URL}kit/`, onProgress?: (done: number, total: number) => void) {
-    const manifest: Manifest = await (await fetch(`${base}manifest.json`)).json();
+    // A dropped request on a phone is common; try each file a few times before giving up.
+    const get = async (url: string) => {
+      for (let tries = 0; ; tries++) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
+          return res;
+        } catch (err) {
+          if (tries >= 3) throw err;
+          await new Promise((r) => setTimeout(r, 600 * 2 ** tries));
+        }
+      }
+    };
+    // Decoded on a context of their own: the live output can be replaced (renew) while the
+    // sounds are still loading, if the page goes out of sight, and closing it would break
+    // every decode still under way. Buffers are not tied to the context that made them.
+    const decoder = new OfflineAudioContext(1, 1, this.ctx.sampleRate);
+    const manifest: Manifest = await (await get(`${base}manifest.json`)).json();
     const total = manifest.rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
     let done = 0;
     const decode = async (t: TakeDef): Promise<Take> => {
-      const buf = await (await fetch(base + t.file)).arrayBuffer();
-      const buffer = await this.ctx.decodeAudioData(buf);
+      const buf = await (await get(base + t.file)).arrayBuffer();
+      const buffer = await decoder.decodeAudioData(buf);
       onProgress?.(++done, total);
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
     };
@@ -176,10 +195,12 @@ export class Engine {
       }),
     );
     this.applyMix();
+    this.ready = true;
   }
 
+  /** Every sound is in (not just the first rows to arrive). */
   get loaded() {
-    return this.rows.size > 0;
+    return this.ready;
   }
 
   /** Browsers only allow sound after a user gesture. */

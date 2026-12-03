@@ -126,7 +126,16 @@ button.danger:hover { border-color: var(--warn); color: var(--warn); }
   z-index: 60; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
   background: var(--panel); color: var(--secondary); padding: 8px 14px; border-radius: 6px; font-size: 13px;
 }
-#loading.error { color: var(--warn); }
+/* The sounds failed to load: above everything (the welcome too), since nothing can play until a reload. */
+#load-failed { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: #191919d9; }
+#load-failed[hidden] { display: none; }
+#load-failed .fail-card { max-width: 420px; text-align: center; background: var(--panel); border: 1px solid #00000060; border-radius: 14px; padding: 26px 28px 20px; box-shadow: 0 10px 40px #000a; }
+#load-failed h1 { margin: 0 0 10px; color: var(--warn); font-size: 22px; font-weight: 600; }
+#load-failed p { margin: 0; font-size: 15px; line-height: 1.5; }
+#load-failed p + p { margin-top: 12px; }
+#load-failed strong { color: var(--bright); font-weight: 600; }
+#load-failed-reload { font-size: 18px; padding: 10px 22px; border-radius: 10px; margin: 20px 0 14px; }
+#load-failed-detail { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 #actions[hidden] { display: none; }
 button:focus:not(:focus-visible) { outline: none; }
 
@@ -545,3 +554,4 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
   #turn p { margin: 0; font-size: 17px; font-weight: 600; }
   #turn small { color: var(--secondary); font-size: 13px; }
 }
+body.load-failed #confetti { display: none; }

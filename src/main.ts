@@ -188,9 +188,27 @@ engine
   })
   .catch((err) => {
     console.error(err);
-    $('loading').textContent = 'Could not load the sounds. Run "npm run kit", then reload.';
-    $('loading').classList.add('error');
+    $('loading').remove();
+    showLoadFailure(err);
   });
+
+/** The sounds didn't arrive: say so plainly, say why, and offer the reload that fixes it. */
+function showLoadFailure(err: unknown) {
+  const offline = !navigator.onLine;
+  const box = $('load-failed');
+  $('load-failed-why').textContent = offline
+    ? 'Your device seems to be offline. Orimono downloads its drum sounds each time the page opens, so it needs a connection to start.'
+    : 'Orimono downloads its drum sounds each time the page opens, and this time the download didn\u2019t finish. Usually that is a weak or dropped connection, or the page was put away while it was loading.';
+  $('load-failed-detail').textContent = `Details: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`
+    + (import.meta.env.DEV ? ' (in development: run "npm run kit" if the kit folder is missing)' : '');
+  box.hidden = false;
+  document.body.classList.add("load-failed"); // no welcome confetti over an apology
+  const reload = () => { if (items.length && !stale) saveNow(); location.reload(); };
+  $('load-failed-reload').addEventListener('click', reload);
+  $('load-failed-reload').focus();
+  // Back online: try again straight away.
+  if (offline) window.addEventListener('online', reload, { once: true });
+}
 
 // ---------------------------------------------------------------- panel
 
