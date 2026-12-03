@@ -769,7 +769,7 @@ $('share').onclick = async () => {
 function wrapGift(p: Pattern) {
   const src = document.getElementById('gift');
   if (!src || still()) return;
-  const btn = $('share').getBoundingClientRect(), area = stage.getBoundingClientRect();
+  const btn = $('share').getBoundingClientRect();
   const W = 92, H = W * 0.9, scale = W / 200; // the box's svg is 200 wide in its own units
   const parcel = document.createElement('div');
   parcel.className = 'parcel';
@@ -784,24 +784,37 @@ function wrapGift(p: Pattern) {
   const top = below ? btn.bottom + 18 : Math.max(8, btn.top - H - 18);
   parcel.style.cssText = `left:${left}px;top:${top}px;width:${W}px;height:${H}px`;
   parcel.append(box);
-  // The cloth, as it is: from over the grid, down into the box's open top.
-  const n = p.threads.length, cw = Math.min(area.width * 0.6, Math.max(240, n * 18)), ch = Math.min(130, area.height * 0.4);
+  // The whole beat on screen is what goes: a copy of the grid as it looks right now (every
+  // thread, note and group band, picture for picture) is lifted off it, then folded down into the
+  // box's open top, leaving the grid as it was underneath. (Inside a region it is the region's
+  // view that goes, as that is what is on screen.)
+  const n = p.threads.length, L = layout, g = canvas.getBoundingClientRect(), k = canvas.width / g.width;
+  const whole = !fibre && L.xs.length === n;
+  const sx = whole ? Math.max(0, cellL(L, 0) - 6) : 0, sy = whole ? Math.max(0, L.top - 6) : 0;
+  const cw = Math.min(g.width, whole ? cellR(L, n - 1) + 6 : g.width) - sx;
+  const ch = Math.min(g.height, whole ? L.bandTop + L.bandH + 6 : g.height) - sy;
   const cloth = document.createElement('canvas');
   cloth.className = 'parcel-cloth';
-  drawCloth(cloth, p, cw, ch);
-  cloth.style.cssText = `width:${cw}px;height:${ch}px;left:${area.left + area.width / 2 - cw / 2}px;top:${area.top + area.height / 2 - ch / 2}px`;
+  cloth.width = Math.round(cw * k);
+  cloth.height = Math.round(ch * k);
+  const cx2 = cloth.getContext('2d')!;
+  cx2.fillStyle = getComputedStyle(stage).backgroundColor || '#1f1f1f';
+  if (cx2.fillStyle === 'rgba(0, 0, 0, 0)' || cx2.fillStyle === '#000000') cx2.fillStyle = '#202020';
+  cx2.fillRect(0, 0, cloth.width, cloth.height);
+  cx2.drawImage(canvas, sx * k, sy * k, cw * k, ch * k, 0, 0, cloth.width, cloth.height);
+  cloth.style.cssText = `width:${cw}px;height:${ch}px;left:${g.left + sx}px;top:${g.top + sy}px`;
   document.body.append(cloth, parcel);
   const mouth = { x: left + (70 + 30) * scale, y: top + (66 + 34) * scale };
   const c0 = cloth.getBoundingClientRect();
   const into = `translate(${mouth.x - (c0.left + c0.width / 2)}px, ${mouth.y - (c0.top + c0.height / 2)}px) scale(${(W * 0.5) / cw})`;
   parcel.animate([{ opacity: 0, transform: 'translateY(14px) scale(0.6)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)', fill: 'backwards' });
   const drop = cloth.animate([
-    { opacity: 0, transform: 'scale(0.92)' },
-    { opacity: 1, transform: 'scale(1.04)', offset: 0.12 },
-    { opacity: 1, transform: 'none', offset: 0.3 },
-    { opacity: 1, transform: into, offset: 0.85 },
-    { opacity: 0, transform: `${into} translateY(${ch * 0.4}px)` },
-  ], { duration: 1000, easing: 'cubic-bezier(0.5, 0, 0.3, 1)', fill: 'forwards' });
+    { opacity: 0, transform: 'none', boxShadow: '0 0 0 #0000' },
+    { opacity: 1, transform: 'none', boxShadow: '0 0 0 #0000', offset: 0.1 }, // the copy, right on the grid
+    { opacity: 1, transform: 'translateY(-6px) scale(1.015)', boxShadow: '0 18px 40px #000c', offset: 0.3 }, // lifted off it
+    { opacity: 1, transform: into, boxShadow: '0 6px 14px #000c', offset: 0.85 },
+    { opacity: 0, transform: `${into} translateY(${ch * 0.4}px)`, boxShadow: '0 6px 14px #000c' },
+  ], { duration: 1200, easing: 'cubic-bezier(0.5, 0, 0.3, 1)', fill: 'forwards' });
   void drop.finished.then(() => {
     cloth.remove();
     parcel.classList.add('shut'); // the lid comes down, the box squashes a little
