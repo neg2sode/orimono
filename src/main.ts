@@ -452,6 +452,9 @@ function setTool(tool: 'draw' | 'select') {
   if (tool === 'draw') clearSelection();
 }
 
+/** Anything picked: a box of cells, rows, groups, or a number (on touch). */
+const anySel = () => !!(view.rect || view.rowSel || view.groupSel) || view.stripSel != null;
+
 function clearSelection() {
   view.stripSel = null;
   touchColW = null;
@@ -2219,10 +2222,12 @@ let groupPreview: Pattern | null = null;
 type Gesture =
   | { kind: 'draw'; mode: 'fill' | 'erase'; x0: number; y0: number; last: string; timer: number; ti: number; ri: number; slot: number; before: number | null }
   | { kind: 'pluck'; ti: number; ri: number; slot: number; x0: number; v0: number }
-  | { kind: 'rect'; ti: number; ri: number }
+  // `clearing`: pressed while something was already picked. A tap (no move to another cell,
+  // row or group) then only clears it; a drag starts a new selection as usual.
+  | { kind: 'rect'; ti: number; ri: number; clearing?: boolean }
   | { kind: 'tap-in'; region: Rect }
-  | { kind: 'band-select'; anchor: number }
-  | { kind: 'row-select'; anchor: number }
+  | { kind: 'band-select'; anchor: number; clearing?: boolean }
+  | { kind: 'row-select'; anchor: number; clearing?: boolean }
   | { kind: 'band-move'; a: number; b: number; x0: number; moved: boolean; run: number; L0: Layout; idx: number }
   | { kind: 'strip'; target: Target | { kind: 'num'; ti: number } };
 
@@ -2270,6 +2275,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (t.kind === 'label') {
     if (!selecting()) { clearSelection(); preview(ROWS[t.ri], DEFAULT_VELOCITY); return; }
     const sel = view.rowSel;
+    if (anySel() && !(sel && e.shiftKey)) { gesture = { kind: 'row-select', anchor: t.ri, clearing: true }; return; }
     const anchor = sel && e.shiftKey ? (t.ri >= sel[0] ? sel[0] : sel[1]) : t.ri;
     clearSelection();
     view.rowSel = [Math.min(anchor, t.ri), Math.max(anchor, t.ri)];
@@ -2280,6 +2286,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   if (t.kind === 'cell') {
     if (selecting()) {
+      if (anySel()) { gesture = { kind: 'rect', ti: t.col, ri: t.ri, clearing: true }; return; }
       view.groupSel = null;
       view.rowSel = null;
       gesture = { kind: 'rect', ti: t.col, ri: t.ri };
@@ -2311,9 +2318,13 @@ canvas.addEventListener('pointerdown', (e) => {
       applyStructure(recolour(pattern(), t.run));
       return;
     }
+    const sel = view.groupSel;
+    if (anySel() && !(sel && t.run >= sel[0] && t.run <= sel[1]) && !(sel && e.shiftKey)) {
+      gesture = { kind: 'band-select', anchor: t.run, clearing: true };
+      return;
+    }
     view.rect = null;
     view.rowSel = null;
-    const sel = view.groupSel;
     if (sel && t.run >= sel[0] && t.run <= sel[1] && !e.shiftKey) {
       gesture = { kind: 'band-move', a: sel[0], b: sel[1], x0: x, moved: false, run: t.run, L0: layout, idx: sel[0] };
     } else if (sel && e.shiftKey) {
@@ -2330,10 +2341,9 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!fibre && e.pointerType === 'touch' && inNumberLane(layout, y)) {
     const tt = touchStripTarget(layout, x);
     if (tt.kind === 'num') {
-      const again = view.stripSel === tt.ti;
+      const had = anySel();
       clearSelection();
-      view.stripSel = again ? null : tt.ti;
-      if (!again) touchColW = layout.colW;
+      if (!had) { view.stripSel = tt.ti; touchColW = layout.colW; } // with something picked, a tap only clears
       showActions();
     } else gesture = { kind: 'strip', target: tt };
     return;
@@ -2393,6 +2403,8 @@ canvas.addEventListener('pointermove', (e) => {
     }
   } else if (g.kind === 'rect') {
     if (t.kind === 'cell') {
+      if (g.clearing && t.col === g.ti && t.ri === g.ri) return;
+      if (g.clearing) { g.clearing = false; clearSelection(); }
       view.rect = {
         t0: Math.min(g.ti, t.col), t1: Math.max(g.ti, t.col), r0: Math.min(g.ri, t.ri), r1: Math.max(g.ri, t.ri),
       };
@@ -2400,10 +2412,14 @@ canvas.addEventListener('pointermove', (e) => {
     }
   } else if (g.kind === 'row-select') {
     const ri = Math.max(0, Math.min(ROWS.length - 1, Math.floor((y - layout.top) / layout.rowH)));
+    if (g.clearing && ri === g.anchor) return;
+    if (g.clearing) { g.clearing = false; clearSelection(); }
     view.rowSel = [Math.min(g.anchor, ri), Math.max(g.anchor, ri)];
     showActions();
   } else if (g.kind === 'band-select') {
     if (t.kind === 'band') {
+      if (g.clearing && t.run === g.anchor) return;
+      if (g.clearing) { g.clearing = false; clearSelection(); }
       view.groupSel = [Math.min(g.anchor, t.run), Math.max(g.anchor, t.run)];
       showActions();
     }
@@ -2437,6 +2453,8 @@ function endGesture(e: PointerEvent) {
   } else if (g.kind === 'tap-in') {
     const t = hitTest(layout, pattern(), x, y), r = g.region;
     if (t.kind === 'cell' && t.ti >= r.t0 && t.ti <= r.t1 && t.ri >= r.r0 && t.ri <= r.r1) enterFibre(r);
+  } else if ((g.kind === 'rect' || g.kind === 'row-select' || g.kind === 'band-select') && g.clearing) {
+    clearSelection(); // a tap with something picked: just let it go
   } else if (g.kind === 'pluck') {
     const hit = getHit(pattern(), g.ti, ROWS[g.ri], g.slot);
     const v = hit?.v ?? g.v0;
@@ -2455,7 +2473,7 @@ function endGesture(e: PointerEvent) {
       if (g.idx !== g.a) history.apply(moveGroups(pattern(), g.a, g.b, g.idx));
       view.groupSel = [g.idx, g.idx + (g.b - g.a)];
     } else {
-      view.groupSel = [g.run, g.run];
+      clearSelection(); // a tap on the picked groups lets them go
     }
     showActions();
   } else if (g.kind === 'strip') {
@@ -2635,7 +2653,7 @@ updatePanel();
 requestAnimationFrame(frame);
 
 // Development-only handle for automated checks; not present in production builds.
-if (import.meta.env.DEV) Object.assign(window, { __rg: { engine, scheduler, get history() { return history; }, get items() { return items; }, get layout() { return layout; }, idle: () => { lastInput = -1e9; } } });
+if (import.meta.env.DEV) Object.assign(window, { __rg: { engine, scheduler, view, get history() { return history; }, get items() { return items; }, get layout() { return layout; }, idle: () => { lastInput = -1e9; } } });
 // For tracking down sound trouble: type orimonoSound() in the browser console.
 Object.assign(window, {
   // To see the first launch again (the bloom and the welcome): type orimonoWelcome() in the console.
