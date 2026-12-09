@@ -1576,7 +1576,7 @@ function renderTable() {
   order.forEach((it, i) => {
     const card = document.createElement('div');
     const standIn = !!carry?.ids.includes(it.id);
-    card.className = `card${picks.has(it.id) ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}${isDoomed(it) ? ' doomed' : ''}${standIn ? ` stand-in${carry!.faint ? ' dragging' : ''}` : ''}`;
+    card.className = `card${picks.has(it.id) ? ' sel' : ''}${it.bpm !== null ? ' cut' : ''}${standIn ? ` stand-in${carry!.faint ? ' dragging' : ''}` : ''}`;
     card.dataset.i = String(i);
     card.dataset.id = String(it.id);
     const w = clothWidth(it, pps);
@@ -1879,7 +1879,7 @@ function renderShelf() {
   shelf.fabrics.forEach((f, i) => {
     const n = f.pattern.threads.length, w = storedW(f);
     const el = document.createElement('canvas');
-    el.className = `stored${i === shelfSel ? ' sel' : ''}${isDoomed(f) ? ' doomed' : ''}`;
+    el.className = `stored${i === shelfSel ? ' sel' : ''}`;
     el.style.width = `${w}px`;
     el.style.height = `${SHELF_H}px`;
     el.style.left = `${f.x}px`;
@@ -1925,7 +1925,7 @@ function dragStored(el: HTMLCanvasElement, i: number) {
     inside = where === 'drawer';
     shrinkGhost(ghost, e.clientX, e.clientY, where === 'bin');
     binned = where === 'bin';
-    $('bin').classList.toggle('over', binned);
+    binEl.classList.toggle('over', binned);
     if (where !== 'table') { to = -1; line.remove(); return; }
     const place = dropPlace(e.clientX, e.clientY);
     to = place.to;
@@ -1938,15 +1938,16 @@ function dragStored(el: HTMLCanvasElement, i: number) {
   });
   const end = (e: PointerEvent) => {
     const landed = ghost?.getBoundingClientRect();
-    ghost?.remove();
+    if (binned && e.type === 'pointerup') sinkIntoBin(ghost);
+    else ghost?.remove();
     ghost = null;
     line.remove();
     el.classList.remove('dragging');
     document.body.classList.remove('carrying');
-    $('bin').classList.remove('over');
+    binEl.classList.remove('over');
     if (!moved) { shelfSel = shelfSel === i ? -1 : i; pickOnly(-1); renderTable(); updateLevel(); return; }
     if (e.type === 'pointercancel') return;
-    if (binned) return askBin(shelf.fabrics[i]);
+    if (binned) return binStored(shelf.fabrics[i]);
     if (inside && landed) {
       // Moved within the drawer: it lies where it was let go, on top of the others, and stays picked.
       const [f] = shelf.fabrics.splice(i, 1);
@@ -1999,7 +2000,7 @@ function storeFabrics(ids: number[], at?: DOMRect) {
   renderTable();
 }
 
-/** Delete a stored fabric (the bin has already asked). */
+/** Take a stored fabric out of the drawer (into the bin). */
 function deleteStored(i: number) {
   if (!shelf.fabrics[i]) return;
   shelf.fabrics.splice(i, 1);
@@ -2168,11 +2169,10 @@ function dragCard(card: HTMLElement, i: number) {
       // bin, a small token (always, over the bin, so a refusal is seen too).
       shrinkGhost(ghost, e.clientX, e.clientY, where !== 'table', inDrawer ? { w: storedW({ pattern: it.history.current, bpm: it.bpm }), h: SHELF_H } : undefined);
       drawer.classList.toggle('over', where === 'drawer');
-      const bin = $('bin');
       const refuse = where === 'bin' && lastOne();
-      if (refuse && !bin.classList.contains('refuse')) shakeBin(); // once, on the way in
-      bin.classList.toggle('refuse', refuse);
-      bin.classList.toggle('over', where === 'bin' && !lastOne());
+      if (refuse && !binEl.classList.contains('refuse')) shakeBin(); // once, on the way in
+      binEl.classList.toggle('refuse', refuse);
+      binEl.classList.toggle('over', where === 'bin' && !lastOne());
       // Off the table (over the drawer or the bin) the others go back to how they were.
       if (where !== 'table') return preview(i, where !== 'drawer');
       // Over its own stand-in (or one carried with it) nothing changes: it is already where it
@@ -2194,7 +2194,8 @@ function dragCard(card: HTMLElement, i: number) {
       unlift();
       const landed = ghost?.getBoundingClientRect();
       const to = carry?.id === id ? carry.to : i;
-      ghost?.remove();
+      if (moved && e.type === 'pointerup' && where === 'bin' && !lastOne()) sinkIntoBin(ghost);
+      else ghost?.remove();
       ghost = null;
       count?.remove();
       count = null;
@@ -2202,7 +2203,7 @@ function dragCard(card: HTMLElement, i: number) {
       carry = null;
       document.body.classList.remove('carrying');
       drawer.classList.remove('over');
-      $('bin').classList.remove('over', 'refuse');
+      binEl.classList.remove('over', 'refuse');
       if (moved && e.type === 'pointercancel') { if (wasCarried) { flip(); renderTable(); } return; } // taken over by the browser (a scroll): back as it was
       if (!moved) {
         // Shift or Cmd (Ctrl elsewhere): pick more, by the number or the cloth, as in Finder.
@@ -2213,7 +2214,7 @@ function dragCard(card: HTMLElement, i: number) {
       }
       const many = group.length > 1;
       if (where === 'drawer') { gulp(); return many ? storeFabrics(group, landed) : storeFabric(i, landed); }
-      if (where === 'bin') { if (lastOne()) { shakeBin(); renderTable(); } else askBin(many ? items.filter((x) => group.includes(x.id)) : items[i]); return; }
+      if (where === 'bin') { if (lastOne()) { shakeBin(); renderTable(); } else binFabrics(items.filter((x) => group.includes(x.id))); return; }
       const open = items[cur].id;
       const rest = items.filter((x) => !group.includes(x.id));
       rest.splice(to, 0, ...items.filter((x) => group.includes(x.id)));
@@ -2232,62 +2233,176 @@ function dragCard(card: HTMLElement, i: number) {
 
 // ---------------------------------------------------------------- fabrics: the bin
 
-// On the table the bin rises in the bottom-right corner only while a fabric (from the table or
-// the drawer) is carried. Let go over it, the fabric is not gone yet: the bin stays and asks,
-// right above itself, with a picture of the fabric, which waits faint in its place meanwhile. A
-// press anywhere else, or Esc, keeps it. The Delete key brings it up for the picked fabric.
-let doomed: Item | Stored | Item[] | null = null; // what the bin is asking about (several: picked fabrics)
-const isDoomed = (x: Item | Stored) => x === doomed || (Array.isArray(doomed) && (doomed as (Item | Stored)[]).includes(x));
-const binPop = $('bin-pop');
+// The bin stands in the bottom-right corner of the table all the time, like the one in a Mac's
+// Dock. A fabric let go over it (from the table or the drawer) drops straight in: nothing is
+// asked, because nothing is lost yet. It waits in the bin, its cloth sticking out of the top,
+// until the bin is emptied. Pressed, the bin opens right above itself: what is inside, newest
+// first (press one to put it back where it came from), and Empty bin, which asks once more; only
+// then is anything gone for good. The bin is kept in the browser, apart from the project, so a
+// project file opened or saved never carries it. (neg2sode, 9 Dec 2026; until then the bin asked
+// "Delete it?" at every drop, and it only showed while a fabric was carried.)
+interface Binned { pattern: Pattern; bpm: number | null; from: 'table' | 'drawer'; at: number; x?: number; y?: number }
+const BIN_KEY = 'orimono.bin.v1';
+let bin: Binned[] = [];
+try {
+  const raw = JSON.parse(localStorage.getItem(BIN_KEY) ?? '[]');
+  if (Array.isArray(raw)) for (const b of raw) {
+    const p = b && parse(b.pattern);
+    if (!p) continue;
+    const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+    bin.push({ pattern: p, bpm: num(b.bpm) ? b.bpm : null, from: b.from === 'drawer' ? 'drawer' : 'table', at: num(b.at) ? b.at : 1e9, ...(num(b.x) && num(b.y) ? { x: b.x, y: b.y } : {}) });
+  }
+} catch { /* a broken bin is an empty bin */ }
+function saveBin() { if (!stale) localStorage.setItem(BIN_KEY, JSON.stringify(bin)); }
+
+const binEl = $('bin'), binWrap = $('bin-wrap'), binPop = $('bin-pop');
+/** The last few cloths thrown in, crumpled, sticking out of the top of the can. */
+function drawBin() {
+  const scraps = $('bin-scraps');
+  scraps.replaceChildren();
+  const last = bin.slice(-3);
+  const spots = [{ x: 22, r: -24 }, { x: 40, r: 18 }, { x: 31, r: -4 }].slice(3 - last.length);
+  last.forEach((b, k) => {
+    const cv = document.createElement('canvas'), w = 24, h = 20;
+    drawCloth(cv, b.pattern, w, h);
+    cv.style.width = `${w}px`;
+    cv.style.height = `${h}px`;
+    cv.style.left = `${spots[k].x - w / 2}px`;
+    cv.style.transform = `rotate(${spots[k].r}deg) skewX(${spots[k].r / 3}deg)`;
+    scraps.append(cv);
+  });
+  binEl.setAttribute('aria-label', bin.length ? `Bin, ${bin.length} fabric${bin.length === 1 ? '' : 's'} in it` : 'Bin, empty');
+}
+drawBin();
+/** The can bobs as something drops in. */
+function gulpBin() {
+  binEl.classList.remove('gulp');
+  void binEl.offsetWidth;
+  binEl.classList.add('gulp');
+}
+binEl.addEventListener('animationend', () => binEl.classList.remove('gulp', 'no'));
+/** The carried copy drops into the can's mouth (instead of vanishing where it was let go). */
+function sinkIntoBin(ghost: HTMLElement | null) {
+  if (!ghost) return;
+  const g = ghost.getBoundingClientRect(), b = binWrap.getBoundingClientRect();
+  const dx = b.left + b.width / 2 - (g.left + g.width / 2), dy = b.top + 14 - (g.top + g.height / 2);
+  if (still()) return ghost.remove();
+  void ghost.animate([{ translate: '0 0' }, { translate: `${dx}px ${dy - 18}px`, offset: 0.55 }, { translate: `${dx}px ${dy + 10}px`, opacity: 0 }], { duration: 260, easing: 'ease-in' }).finished.then(() => ghost.remove());
+}
+
+/** Throw fabrics from the table into the bin. The table keeps one: if they are all, the bin shakes. */
+function binFabrics(gone: Item[]) {
+  gone = gone.filter((x) => items.includes(x));
+  if (!gone.length) return;
+  if (items.length - gone.length < 1) return shakeBin();
+  for (const it of gone) bin.push({ pattern: structuredClone(it.history.current), bpm: it.bpm, from: 'table', at: items.indexOf(it) });
+  saveBin();
+  deleteFabrics(gone);
+  drawBin();
+  gulpBin();
+}
+/** Throw a stored fabric from the drawer into the bin. */
+function binStored(f: Stored) {
+  const i = shelf.fabrics.indexOf(f);
+  if (i < 0) return;
+  bin.push({ pattern: f.pattern, bpm: f.bpm, from: 'drawer', at: i, ...(f.x !== undefined && f.y !== undefined ? { x: f.x, y: f.y } : {}) });
+  saveBin();
+  deleteStored(i);
+  drawBin();
+  gulpBin();
+}
+/** Put what is k in the bin back where it came from: on the table at its old place (or the end),
+ * or in the drawer where it lay. */
+function putBack(k: number) {
+  const b = bin[k];
+  if (!b) return;
+  if (b.from === 'table') {
+    if (items.length >= MAX_FABRICS) return binNote(`The table is full (${MAX_FABRICS} fabrics), so this can't go back yet. Throw another one away first, or put it in the drawer.`);
+    const open = items[cur].id, to = Math.min(b.at, items.length);
+    items.splice(to, 0, makeItem(b.pattern, b.bpm));
+    cur = items.findIndex((x) => x.id === open);
+    bin.splice(k, 1);
+    flip();
+    save();
+    pickCard(to);
+  } else {
+    shelf.fabrics.push({ pattern: b.pattern, bpm: b.bpm, ...(b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : freeSpot(storedW(b))) });
+    bin.splice(k, 1);
+    save();
+    gulp();
+    renderTable();
+  }
+  saveBin();
+  drawBin();
+  fillBin();
+}
+function binNote(text: string) {
+  const note = $('bin-note');
+  note.textContent = text;
+  note.hidden = !text;
+}
+/** The window: what is in the bin, newest first. */
+function fillBin() {
+  binNote('');
+  $('bin-sub').textContent = bin.length ? `${bin.length} fabric${bin.length === 1 ? '' : 's'} · press one to put it back` : '';
+  $<HTMLButtonElement>('bin-empty').disabled = !bin.length;
+  const list = $('bin-items');
+  list.replaceChildren();
+  for (let k = bin.length - 1; k >= 0; k--) {
+    const b = bin[k], btn = document.createElement('button'), cv = document.createElement('canvas');
+    const w = Math.max(20, Math.min(120, b.pattern.threads.length * 4)), h = 34;
+    drawCloth(cv, b.pattern, w, h);
+    cv.style.width = `${w}px`;
+    cv.style.height = `${h}px`;
+    const label = document.createElement('span');
+    label.textContent = b.from === 'table' ? 'back to the table' : 'back to the drawer';
+    btn.append(cv, label);
+    btn.title = b.from === 'table' ? 'Put it back on the table, where it was' : 'Put it back in the drawer, where it lay';
+    btn.onclick = () => putBack(k);
+    list.append(btn);
+  }
+}
+function openBin() {
+  if (!tableOpen) return;
+  fillBin();
+  $('bin-look').hidden = false;
+  $('bin-sure').hidden = true;
+  binPop.hidden = false;
+  binWrap.classList.add('open');
+}
 function closeBin() {
   if (binPop.hidden) return;
   binPop.hidden = true;
-  $('bin-wrap').classList.remove('asking');
-  if (doomed) { doomed = null; if (tableOpen && !tableBusy) renderTable(); }
+  binWrap.classList.remove('open');
 }
-function askBin(what: Item | Stored | Item[] | null, byKey = false) {
-  closeBin();
-  if (!what) return;
-  if (Array.isArray(what) && what.length === 1) what = what[0];
-  const many = Array.isArray(what) ? what : null, first = many ? many[0] : (what as Item | Stored);
-  const onTable = 'history' in first;
-  if (onTable && items.length - (many?.length ?? 1) < 1) return shakeBin(); // the table keeps one
-  const pic = $<HTMLCanvasElement>('bin-pic');
-  const p = 'history' in first ? first.history.current : first.pattern;
-  const w = Math.max(24, Math.min(196, p.threads.length * 6)), h = 44;
-  pic.style.width = `${w}px`;
-  pic.style.height = `${h}px`;
-  drawCloth(pic, p, w, h);
-  $('bin-text').innerHTML = many ? `Delete ${many.length} fabrics?<br /><small>They can't be brought back.</small>` : `Delete it?<br /><small>It can't be brought back.</small>`;
-  pic.classList.toggle('many', !!many);
-  doomed = what;
-  binPop.hidden = false;
-  $('bin-wrap').classList.add('asking');
-  renderTable();
-  if (byKey) $('bin-keep').focus({ preventScroll: true }); // from the keyboard, the keys go to Keep / Delete
-}
-/** The bin shakes its head: the last fabric on the table can't go. (Seen also from the keyboard:
- * the bin rises for the shake and sinks again.) */
+/** The bin shakes its head: the last fabric on the table can't go. */
 function shakeBin() {
-  const bin = $('bin'), wrap = $('bin-wrap');
-  bin.classList.remove('no');
-  void bin.offsetWidth;
-  bin.classList.add('no');
-  if (!document.body.classList.contains('carrying')) { wrap.classList.add('asking'); window.setTimeout(() => { if (binPop.hidden) wrap.classList.remove('asking'); }, 700); }
+  binEl.classList.remove('no');
+  void binEl.offsetWidth;
+  binEl.classList.add('no');
 }
-$('bin').addEventListener('animationend', () => $('bin').classList.remove('no'));
-$('bin-keep').onclick = closeBin;
+binEl.onclick = () => (binPop.hidden ? openBin() : closeBin());
+$('bin-close').onclick = closeBin;
+$('bin-empty').onclick = () => {
+  if (!bin.length) return;
+  $('bin-sure-what').textContent = bin.length === 1
+    ? "The fabric in it will be gone for good: it can't be put back after this."
+    : `The ${bin.length} fabrics in it will be gone for good: they can't be put back after this.`;
+  $('bin-look').hidden = true;
+  $('bin-sure').hidden = false;
+  $('bin-keep').focus({ preventScroll: true }); // the safe one has the keys
+};
+$('bin-keep').onclick = () => { $('bin-sure').hidden = true; $('bin-look').hidden = false; };
 $('bin-yes').onclick = () => {
-  const what = doomed;
-  doomed = null;
   closeBin();
-  if (!what) return;
-  if (Array.isArray(what)) deleteFabrics(what);
-  else if ('history' in what) deleteFabric(items.indexOf(what));
-  else deleteStored(shelf.fabrics.indexOf(what));
+  bin = [];
+  saveBin();
+  if (still()) return drawBin();
+  binEl.classList.add('emptying'); // what sticks out sinks to the bottom
+  window.setTimeout(() => { binEl.classList.remove('emptying'); drawBin(); }, 320);
 };
 document.addEventListener('pointerdown', (e) => {
-  if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-pop')) closeBin();
+  if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-wrap')) closeBin();
 });
 
 /** A new fabric starts as a single cell: its groups are yours to grow. */
@@ -2327,11 +2442,7 @@ function clearTable() {
   pickCard(-1);
 }
 
-/** Delete fabric i from the table (the bin has already asked). The last one stays. */
-function deleteFabric(i: number) {
-  if (items[i]) deleteFabrics([items[i]]);
-}
-/** Delete several fabrics from the table at once (the bin has already asked). One always stays. */
+/** Take several fabrics off the table at once (into the bin). One always stays. */
 function deleteFabrics(gone: Item[]) {
   gone = gone.filter((x) => items.includes(x));
   if (!gone.length || items.length - gone.length < 1) return;
@@ -2748,16 +2859,17 @@ window.addEventListener('keydown', (e) => {
   if (mod && !e.shiftKey && e.key.toLowerCase() === 'o') { e.preventDefault(); return chooseProjectFile(); }
   if (e.key === 'Escape' && !menu.hidden) return closeMenu();
   if (tableOpen) {
-    // Out on the table: pick with the arrows, Enter goes in, ⌘D duplicates, Delete asks the bin.
-    // While the bin asks, its buttons have the keys (Esc keeps).
-    if (!$('bin-pop').hidden) { if (e.key === 'Escape') closeBin(); return; }
+    // Out on the table: pick with the arrows, Enter goes in, ⌘D duplicates, Delete throws the
+    // picked into the bin. While the bin is open, its buttons have the keys (Esc shuts it, or
+    // steps back from "Empty the bin?").
+    if (!binPop.hidden) { if (e.key === 'Escape') { if (!$('bin-sure').hidden) $('bin-keep').click(); else closeBin(); } return; }
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.key === 'Enter') closeTable(tableSel >= 0 ? tableSel : cur);
     else if (e.key === 'Escape') { if (tableSel >= 0) pickCard(-1); else closeTable(cur); }
     else if (e.key.startsWith('Arrow')) { e.preventDefault(); pickCard(Math.max(0, tableSel + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1))); }
     else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (tableSel >= 0) duplicateFabric(tableSel); }
     else if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); shelfSel = -1; picks = new Set(items.map((x) => x.id)); if (tableSel < 0) tableSel = 0; renderTable(); updateLevel(); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); askBin(shelfSel >= 0 ? shelf.fabrics[shelfSel] : picks.size > 1 ? pickedItems() : tableSel >= 0 ? items[tableSel] : null, true); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (shelfSel >= 0) binStored(shelf.fabrics[shelfSel]); else if (picks.size > 1) binFabrics(pickedItems()); else if (tableSel >= 0) binFabrics([items[tableSel]]); }
     return;
   }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
