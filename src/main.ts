@@ -2239,7 +2239,7 @@ function dragCard(card: HTMLElement, i: number) {
 // until the bin is emptied. Pressed, the bin opens right above itself: what is inside, newest
 // first (press one to put it back where it came from), and Empty bin, which asks once more; only
 // then is anything gone for good. The bin is kept in the browser, apart from the project, so a
-// project file opened or saved never carries it. (neg2sode, 9 Dec 2026; until then the bin asked
+// project file opened or saved never carries it. (neg2sode, 9 Dec 2026: a plain grey can, between the old line bin and the Mac's; until then the bin asked
 // "Delete it?" at every drop, and it only showed while a fabric was carried.)
 interface Binned { pattern: Pattern; bpm: number | null; from: 'table' | 'drawer'; at: number; x?: number; y?: number }
 const BIN_KEY = 'orimono.bin.v1';
@@ -2354,9 +2354,7 @@ function fillBin() {
     drawCloth(cv, b.pattern, w, h);
     cv.style.width = `${w}px`;
     cv.style.height = `${h}px`;
-    const label = document.createElement('span');
-    label.textContent = b.from === 'table' ? 'back to the table' : 'back to the drawer';
-    btn.append(cv, label);
+    btn.append(cv);
     btn.title = b.from === 'table' ? 'Put it back on the table, where it was' : 'Put it back in the drawer, where it lay';
     btn.onclick = () => putBack(k);
     list.append(btn);

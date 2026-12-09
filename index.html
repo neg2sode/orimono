@@ -78,44 +78,37 @@
         </div>
       </div>
     </header>
-    <!-- The bin: always in the bottom-right corner of the table, a metal mesh can like the one in
-         a Mac's Dock. What is thrown in waits there (its cloth sticks out of the top) until the bin
+    <!-- The bin: always in the bottom-right corner of the table, a plain grey can, between our old
+         line bin and the one in a Mac's Dock. What is thrown in waits there (its cloth sticks out of the top) until the bin
          is emptied; press it to look inside, put things back, or empty it. -->
     <div id="bin-wrap">
       <button id="bin" aria-label="Bin" aria-haspopup="dialog" title="The bin: drag a fabric here to throw it away. Press to look inside.">
         <svg class="can-back" viewBox="0 0 64 72" aria-hidden="true">
           <defs>
-            <radialGradient id="can-in" cx="0.5" cy="0.2" r="0.8"><stop offset="0" stop-color="#0d0d0d" /><stop offset="1" stop-color="#2b2b2b" /></radialGradient>
-            <filter id="can-blur" x="-20%" y="-100%" width="140%" height="300%"><feGaussianBlur stdDeviation="1.6" /></filter>
+            <linearGradient id="can-in" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121212" /><stop offset="1" stop-color="#2a2a2a" /></linearGradient>
+            <filter id="can-blur" x="-20%" y="-100%" width="140%" height="300%"><feGaussianBlur stdDeviation="1.8" /></filter>
           </defs>
-          <ellipse cx="32" cy="66" rx="21" ry="3.2" fill="#000" opacity="0.6" filter="url(#can-blur)" />
-          <ellipse cx="32" cy="14" rx="24" ry="6" fill="url(#can-in)" />
-          <path d="M8 14 A24 6 0 0 1 56 14" fill="none" stroke="#5c5c5c" stroke-width="1.6" />
+          <ellipse cx="32" cy="65.5" rx="19" ry="2.6" fill="#000" opacity="0.45" filter="url(#can-blur)" />
+          <rect x="9" y="10" width="46" height="12" rx="6" fill="url(#can-in)" />
+          <path d="M9 16 Q9 10 15 10 H49 Q55 10 55 16" fill="none" stroke="#8a8a8a" stroke-width="1.6" />
         </svg>
         <div id="bin-scraps"></div>
         <svg class="can-front" viewBox="0 0 64 72" aria-hidden="true">
           <defs>
-            <linearGradient id="can-metal" x1="0" x2="1">
-              <stop offset="0" stop-color="#3a3a3a" /><stop offset="0.22" stop-color="#7c7c7c" /><stop offset="0.4" stop-color="#a9a9a9" />
-              <stop offset="0.55" stop-color="#8a8a8a" /><stop offset="0.85" stop-color="#4c4c4c" /><stop offset="1" stop-color="#2e2e2e" />
+            <linearGradient id="can-body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#8e8e8e" /><stop offset="1" stop-color="#5e5e5e" />
             </linearGradient>
-            <linearGradient id="can-shade" x1="0" x2="1">
-              <stop offset="0" stop-color="#000" stop-opacity="0.55" /><stop offset="0.35" stop-color="#000" stop-opacity="0" />
-              <stop offset="0.7" stop-color="#000" stop-opacity="0.1" /><stop offset="1" stop-color="#000" stop-opacity="0.6" />
+            <linearGradient id="can-side" x1="0" x2="1">
+              <stop offset="0" stop-color="#000" stop-opacity="0.22" /><stop offset="0.3" stop-color="#000" stop-opacity="0" />
+              <stop offset="0.75" stop-color="#000" stop-opacity="0" /><stop offset="1" stop-color="#000" stop-opacity="0.25" />
             </linearGradient>
-            <linearGradient id="can-lip" x1="0" x2="1">
-              <stop offset="0" stop-color="#555" /><stop offset="0.38" stop-color="#bdbdbd" /><stop offset="1" stop-color="#4a4a4a" />
-            </linearGradient>
-            <pattern id="can-mesh" width="4" height="4.2" patternUnits="userSpaceOnUse">
-              <rect x="0.7" y="0.7" width="2.6" height="2.8" rx="0.7" fill="#161616" />
-            </pattern>
-            <clipPath id="can-holes"><path d="M10.6 23 Q32 28 53.4 23 L50.6 57 Q32 61.5 13.4 57 Z" /></clipPath>
           </defs>
-          <path d="M8 14 A24 6 0 0 0 56 14 L51 62 Q32 67.5 13 62 Z" fill="url(#can-metal)" />
-          <rect x="0" y="18" width="64" height="46" fill="url(#can-mesh)" clip-path="url(#can-holes)" />
-          <path d="M8 14 A24 6 0 0 0 56 14 L51 62 Q32 67.5 13 62 Z" fill="url(#can-shade)" />
-          <path d="M13 62 Q32 67.5 51 62" fill="none" stroke="#2a2a2a" stroke-width="1.4" />
-          <path d="M8 14 A24 6 0 0 0 56 14" fill="none" stroke="url(#can-lip)" stroke-width="2.6" stroke-linecap="round" />
+          <path class="can-shape" d="M9 16 Q9 22 15 22 H49 Q55 22 55 16 L50.9 58.5 Q50.4 64 45 64 H19 Q13.6 64 13.1 58.5 Z" fill="url(#can-body)" />
+          <path d="M9 16 Q9 22 15 22 H49 Q55 22 55 16 L50.9 58.5 Q50.4 64 45 64 H19 Q13.6 64 13.1 58.5 Z" fill="url(#can-side)" />
+          <!-- the two grooves of the old line bin -->
+          <path d="M26 31 V55 M38 31 V55" stroke="#00000038" stroke-width="1.6" stroke-linecap="round" />
+          <path d="M26.9 31 V55 M38.9 31 V55" stroke="#c4c4c422" stroke-width="0.8" stroke-linecap="round" />
+          <path d="M9 16 Q9 22 15 22 H49 Q55 22 55 16" fill="none" stroke="#b4b4b4" stroke-width="1.8" stroke-linecap="round" />
         </svg>
       </button>
       <div id="bin-pop" role="dialog" aria-label="The bin" hidden>
