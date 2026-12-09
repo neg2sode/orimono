@@ -153,6 +153,127 @@ export const STYLES: Style[] = [
       return out;
     },
   },
+  {
+    // A kick on the start and the middle of every group, an open hat between them.
+    name: 'Floor',
+    fills: true,
+    crash: 0.4,
+    setup: ({ pick, prefer }) => {
+      const back = pick(prefer(['CP', 'CP', 'SD']));
+      const off = pick(prefer(['OH', 'OH', 'SH']));
+      return ({ len }, { chance }) => {
+        const out: Note[] = [];
+        const m = mid(len);
+        const offs = len >= 4 ? [Math.floor(m / 2), m + Math.floor((len - m) / 2)] : len >= 2 ? [len - 1] : [];
+        for (let pos = 0; pos < len; pos++) {
+          if (pos === 0 || (pos === m && len >= 4)) out.push([pos, 'BD', pos === 0 ? 0.9 : 0.8]);
+          if (pos === m && len >= 2 && chance(0.9)) out.push([pos, back, 0.8]);
+          if (offs.includes(pos)) { if (chance(0.9)) out.push([pos, off, 0.62]); }
+          else if (pos > 0 && chance(0.6)) out.push([pos, 'CH', 0.4]);
+        }
+        return out;
+      };
+    },
+  },
+  {
+    // Hats in threes, skipping the middle one, so everything swings.
+    name: 'Shuffle',
+    fills: true,
+    crash: 0.3,
+    setup: ({ pick, prefer }) => {
+      const hat = pick(prefer(['CH', 'CH', 'RD']));
+      return ({ len }, { chance }) => {
+        const out: Note[] = [];
+        for (let pos = 0; pos < len; pos++) {
+          const start = pos === 0;
+          if (pos % 3 !== 1) out.push([pos, hat, pos % 3 === 0 ? 0.7 : 0.42]);
+          if (start && chance(0.9)) out.push([pos, 'BD', 0.88]);
+          else if (pos % 3 === 2 && pos > mid(len) && chance(0.35)) out.push([pos, 'BD', 0.6]);
+          if (pos === mid(len) && len >= 2 && chance(0.85)) out.push([pos, 'SD', 0.82]);
+          else if (pos % 3 === 2 && chance(0.25)) out.push([pos, 'SD', 0.22]);
+        }
+        return out;
+      };
+    },
+  },
+  {
+    // The backbeat only every other group: slow and heavy.
+    name: 'Half time',
+    fills: true,
+    crash: 0.5,
+    setup: ({ pick, prefer }) => {
+      const steady = pick(prefer(['CH', 'RD', 'RD']));
+      return ({ len, gi }, { chance }) => {
+        const out: Note[] = [];
+        for (let pos = 0; pos < len; pos++) {
+          const start = pos === 0;
+          if (start && gi % 2 === 1) out.push([pos, 'SD', 0.92]);
+          else if (start) out.push([pos, 'BD', 0.92]);
+          else if (pos === len - 1 && len >= 3 && chance(0.3)) out.push([pos, 'BD', 0.6]);
+          if (pos % 2 === 0) out.push([pos, steady, start ? 0.7 : 0.45]);
+        }
+        return out;
+      };
+    },
+  },
+  {
+    // A kick just after the snare, the snare a little late, and ghost notes around it.
+    name: 'Breakbeat',
+    fills: true,
+    crash: 0.35,
+    setup: () => ({ len }, { chance }) => {
+      const out: Note[] = [];
+      const m = mid(len);
+      for (let pos = 0; pos < len; pos++) {
+        const start = pos === 0;
+        if (start && chance(0.95)) out.push([pos, 'BD', 0.9]);
+        else if (pos === m + 1 && len >= 4 && chance(0.6)) out.push([pos, 'BD', 0.75]);
+        if (pos === m && len >= 2 && chance(0.9)) out.push([pos, 'SD', 0.88]);
+        else if (pos === len - 1 && len >= 3 && chance(0.35)) out.push([pos, 'SD', 0.7]);
+        else if (!start && chance(0.2)) out.push([pos, 'SD', 0.22]);
+        if (pos === m - 1 && pos > 0 && chance(0.25)) out.push([pos, 'OH', 0.6]);
+        else out.push([pos, 'CH', pos % 2 ? 0.4 : 0.62]);
+      }
+      return out;
+    },
+  },
+  {
+    // The snare on almost every thread, loud on starts, with the bass drum marking the step.
+    name: 'Marching',
+    fills: true,
+    crash: 0.3,
+    setup: () => ({ len, gi }, { chance }) => {
+      const out: Note[] = [];
+      for (let pos = 0; pos < len; pos++) {
+        const start = pos === 0;
+        if (start) out.push([pos, 'SD', 0.9]);
+        else if (pos === mid(len)) out.push([pos, 'SD', 0.7]);
+        else if (chance(0.85)) out.push([pos, 'SD', 0.32]);
+        if (start && chance(0.9)) out.push([pos, 'BD', 0.85]);
+        else if (pos === mid(len) && gi % 2 === 1 && len >= 2) out.push([pos, 'BD', 0.7]);
+      }
+      return out;
+    },
+  },
+  {
+    // No drum kit at all: cowbell, tambourine, claves and shaker.
+    name: 'Bells',
+    fills: false,
+    crash: 0,
+    setup: () => ({ len }, { chance }) => {
+      const out: Note[] = [];
+      for (let pos = 0; pos < len; pos++) {
+        const start = pos === 0, last = pos === len - 1;
+        if (start) out.push([pos, 'CB', 0.8]);
+        else if (last && len >= 3 && chance(0.5)) out.push([pos, 'CB', 0.6]);
+        if (pos % 2 === 0 && chance(0.7)) out.push([pos, 'TB', start ? 0.62 : 0.45]);
+        if (pos === mid(len) && len >= 2 && chance(0.85)) out.push([pos, 'CL', 0.75]);
+        if (chance(0.7)) out.push([pos, 'SH', 0.35]);
+        if (!start && chance(0.08)) out.push([pos, 'DB', 0.6]);
+      }
+      return out;
+    },
+  },
 ];
 
 const FILL_CHANCE = 0.3;

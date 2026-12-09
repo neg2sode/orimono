@@ -42,6 +42,9 @@ button:hover:not(:disabled) { border-color: var(--secondary); }
 button:disabled { opacity: 0.4; cursor: default; }
 button.primary { background: var(--accent); color: var(--text); border-color: var(--accent); font-weight: 600; }
 button.primary.playing { background: var(--text); border-color: var(--text); color: var(--bg); }
+/* Play and Stop are the same width: an unseen "Stop" under the word holds the button open. */
+#play { display: inline-flex; flex-direction: column; align-items: center; }
+#play::after { content: 'Stop'; height: 0; overflow: hidden; visibility: hidden; }
 button.ghost { border-color: transparent; color: var(--dim); }
 .seg { display: flex; }
 .seg button { border-radius: 0; }
@@ -178,11 +181,42 @@ button:focus:not(:focus-visible) { outline: none; }
 }
 
 .random-wrap { position: relative; display: flex; }
-#style-tag {
-  position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap;
-  font-size: 11px; color: var(--secondary); opacity: 0; transition: opacity 0.4s; pointer-events: none;
+/* Clear sweeps its letters down and away, left to right, and they settle back. */
+#clear, #undo, #redo { display: inline-flex; }
+#clear span, #undo span, #redo span { display: inline-block; white-space: pre; }
+#clear.swept span { animation: clr-sweep 0.42s ease-in-out both; animation-delay: calc(var(--i) * 0.035s); }
+@keyframes clr-sweep { 0% { transform: none; opacity: 1; } 40% { transform: translateY(3px) rotate(4deg); opacity: 0.2; } 100% { transform: none; opacity: 1; } }
+/* Undo steps the word back a little, Redo forward: also for ⌘Z and ⇧⌘Z, which press no button. */
+#undo.nudged span { animation: hist-back 0.32s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#redo.nudged span { animation: hist-on 0.32s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes hist-back { 35% { transform: translateX(-3px); } }
+@keyframes hist-on { 35% { transform: translateX(3px); } }
+/* Draw / Select: the highlight passes from one to the other. Each button's own fill grows in from
+   the edge they share, and shrinks back towards it, so nothing has to be measured (the toolbar is
+   sometimes hidden or scaled) and each corner is drawn once, by the button itself. */
+#tools button { background-color: transparent; background-image: linear-gradient(var(--text), var(--text)); background-repeat: no-repeat; background-size: 0% 100%;
+  transition: background-size 0.26s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s, border-color 0.26s; }
+#tool-draw { background-position: right center; }
+#tool-select { background-position: left center; }
+#tools button.on { background-color: transparent; background-size: 100% 100%; }
+@media (prefers-reduced-motion: reduce) { #clear.swept span, #undo.nudged span, #redo.nudged span { animation: none !important; } #tools button { transition: none; } }
+/* Random tosses its letters like dice: each hops, tilts and lands on its own, lit for a moment in
+   your groups' colours. Small on purpose, so the grid filling is what catches the eye. The button
+   gives a little as it is pressed. Hovered, the letters wave a little, to say they are ready to go. */
+#random { display: inline-flex; }
+#random span { display: inline-block; transform-origin: 50% 70%; }
+#random:hover:not(:disabled):not(.roll) span { animation: rnd-wave 0.9s ease-in-out infinite; animation-delay: calc(var(--i) * 0.08s); }
+#random.roll { animation: rnd-press 0.35s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#random.roll span { animation: rnd-tumble 0.5s cubic-bezier(0.25, 0.9, 0.4, 1) both; animation-delay: var(--d); }
+@keyframes rnd-wave { 0%, 100% { translate: 0 0; } 30% { translate: 0 -2px; } 60% { translate: 0 0.5px; } }
+@keyframes rnd-press { 0% { transform: scale(0.97, 0.94); } 60% { transform: scale(1.015); } 100% { transform: none; } }
+@keyframes rnd-tumble {
+  0% { transform: none; color: var(--text); }
+  35% { transform: translateY(var(--y)) rotate(var(--r)); color: var(--c); }
+  70% { transform: translateY(1px) rotate(calc(var(--r) * -0.15)); color: var(--c); }
+  100% { transform: none; color: var(--text); }
 }
-#style-tag.show { opacity: 1; transition: opacity 0.1s; }
+@media (prefers-reduced-motion: reduce) { #random.roll, #random.roll span, #random:hover span { animation: none !important; } }
 
 /* Zoom: one button, drawn as fibres running into a thread running into fabric. The bright part
    is where you are; the glowing part is where a press takes you. */
@@ -507,7 +541,9 @@ body.intro .welcome-card li + li + li { animation-delay: 6.5s; }
 @keyframes nudge { 0%, 100% { transform: none; } 20% { transform: scale(1.14); } 40% { transform: scale(0.96); } 60% { transform: scale(1.07); } 80% { transform: scale(0.99); } }
 @keyframes nudge-still { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 4px var(--text); } }
 body #welcome-play.nudge { animation: nudge 0.6s; }
-@media (prefers-reduced-motion: reduce) { body #welcome-play.nudge { animation: nudge-still 0.6s; } }
+/* Stop, as the fabric first comes round: the same swell, to say where it is. */
+#play.swell { animation: nudge 0.6s; }
+@media (prefers-reduced-motion: reduce) { body #welcome-play.nudge, #play.swell { animation: nudge-still 0.6s; } }
 /* On the table a touch can swipe the toolbar down to pull the drawer out, and up to push it back. */
 body.at-table #panel, .drawer-lip { touch-action: none; }
 

@@ -47,8 +47,8 @@
         <button id="tool-select" title="Select (S, or hold Shift): rectangle in the grid, groups in the band">Select</button>
       </div>
       <div class="random-wrap thread-tool">
-        <button id="random" class="primary" title="Random: fill your groups (or the selection) with a beat. Your own notes stay. Shift-click: same style again">Random</button>
-        <span id="style-tag" aria-live="polite"></span>
+        <!-- The letters are spans so a press can throw them like dice. -->
+        <button id="random" class="primary" aria-label="Random" title="Random: fill your groups (or the selection) with a beat, in a new style each time. Your own notes stay. Shift-click: same style again"><span>R</span><span>a</span><span>n</span><span>d</span><span>o</span><span>m</span></button>
       </div>
       <button id="clear" class="thread-tool" title="Clear notes in the selection, or all notes if nothing is selected. Groups stay. (Undoable)">Clear</button>
       <div id="undo-redo" class="seg thread-tool">

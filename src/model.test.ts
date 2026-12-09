@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PALETTE } from './constants';
 import {
   clearRect, copyRect, deleteCell, deleteGroups, duplicateGroups, fresh, getHit, insertAfter, insertBack, insertFront, setBpm,
-  isBoundary, merge, mergeGroups, moveGroups, pasteClip, recolour, runs, setHit, split, type Pattern,
+  isBoundary, merge, mergeGroups, newFabric, moveGroups, pasteClip, recolour, runs, setHit, split, type Pattern,
   clearRect as clearCells, notesBetween, regionAt, splitPlain, zoomOf, zoomPlan, zoomRect,
 } from './model';
 import { colourDistance } from './colour';
@@ -279,5 +279,24 @@ describe('zoom: threads into fibres (§8.2, scenario 10)', () => {
     expect(regionAt(p, 0, 0)).toBeNull();
     p = setHit(setHit(p, 2, 'SD', { v: 1 }, 0), 3, 'SD', { v: 1 }, 2);
     expect(notesBetween(p, { t0: 2, t1: 4, r0: 14, r1: 15 })).toBe(1);
+  });
+});
+
+describe('a new fabric', () => {
+  it('is one group of four threads', () => {
+    const p = newFabric();
+    expect(p.threads.length).toBe(4);
+    expect(runs(p).length).toBe(1);
+    expect(runs(p)[0].colour).toBe(0);
+  });
+  it('is clearly unlike the last group of the fabric before it', () => {
+    expect(runs(newFabric(fresh()))[0].colour).toBe(0); // after Ivory: Clay
+    for (let c = 0; c < PALETTE.length; c++) {
+      const before = fresh();
+      before.groups[runs(before).at(-1)!.group].colour = c;
+      const got = runs(newFabric(before))[0].colour;
+      expect(got).not.toBe(c);
+      expect(colourDistance(got, c)).toBeGreaterThanOrEqual(0.12);
+    }
   });
 });

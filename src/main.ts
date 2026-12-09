@@ -10,7 +10,7 @@ import { History } from './history';
 import { LABEL_W, cellL, cellR, computeLayout, dropIndex, fitsWidth, hitTest, inNumberLane, touchStripTarget, type Layout, type Target } from './layout';
 import {
   clearRect, copyRect, deleteCell, deleteGroups, duplicateGroups, fresh, getHit, insertAfter, insertFront,
-  isBoundary, merge, single, mergeGroups, moveGroups, notesBetween, parse, pasteClip, recolour, regionAt, runs, setHit, split, splitPlain, zoomOf, zoomPlan, zoomRect,
+  isBoundary, merge, newFabric, mergeGroups, moveGroups, notesBetween, parse, pasteClip, recolour, regionAt, runs, setHit, split, splitPlain, zoomOf, zoomPlan, zoomRect,
   type Clip, type Pattern, type Rect,
 } from './model';
 import { packFabric, unpackFabric } from './link';
@@ -304,6 +304,7 @@ function togglePlay() {
   const fromWelcome = welcoming;
   // Still held by the phone (or gone) when Play is pressed: start on a fresh sound output.
   if (!scheduler.playing && ['interrupted', 'closed'].includes(engine.ctx.state)) engine.renew();
+  stopSwells();
   if (scheduler.playing) {
     scheduler.stop();
     view.playheadId = null;
@@ -316,6 +317,7 @@ function togglePlay() {
     const from = tableOpen ? startPlace() : { it: items[cur], index: 0 };
     playId = from.it.id;
     scheduler.start(undefined, from.index);
+    lastRound = scheduler.startTime;
     cameFrom = null;
     stopFade = null;
     shuttleAt = tableOpen ? { id: playId, index: from.index, time: scheduler.startTime } : null;
@@ -323,6 +325,7 @@ function togglePlay() {
   }
   playEnded = 0;
   showPlaying();
+  if (scheduler.playing) replay($('play'), 'swell');
   markPlaying();
   window.setTimeout(checkSound, 500);
   if (fromWelcome) closeWelcome(true);
@@ -447,7 +450,25 @@ window.addEventListener('pageshow', (e) => { if (e.persisted && engine.loaded &&
 for (const type of ['pointerdown', 'keydown'] as const) {
   window.addEventListener(type, () => { engine.resume(); window.setTimeout(checkSound, 300); }, true);
 }
+// Stop swells, like the welcome's Play nudge, as Play is pressed and each time the fabric comes
+// back to its first thread: someone listening for the first time may be wondering where Stop is.
+// A swell takes 0.6 s; a time round shorter than SWELL_ROOM gets none, so they never pile up (one
+// thread at 300 BPM lasts 0.05 s). (neg2sode, 9 Dec 2026)
+const SWELL_ROOM = 0.7;
+let lastRound = 0, swellTimers: number[] = [];
+function swellStop(time: number) {
+  const room = time - lastRound >= SWELL_ROOM;
+  lastRound = time;
+  if (!room) return;
+  swellTimers.push(window.setTimeout(() => { swellTimers.shift(); if (scheduler.playing) replay($('play'), 'swell'); }, Math.max(0, (time - engine.ctx.currentTime) * 1000)));
+}
+function stopSwells() {
+  swellTimers.forEach((t) => window.clearTimeout(t));
+  swellTimers = [];
+  $('play').classList.remove('swell');
+}
 scheduler.onLoop = (time) => {
+  swellStop(time);
   if (!tableOpen || items.length < 2) return;
   const i = items.findIndex((it) => it.id === playId);
   playId = items[(i + 1) % items.length].id;
@@ -459,6 +480,39 @@ function setTool(tool: 'draw' | 'select') {
   $('tool-draw').classList.toggle('on', tool === 'draw');
   $('tool-select').classList.toggle('on', tool === 'select');
   if (tool === 'draw') clearSelection();
+}
+// Small moves on the buttons, so a press is felt without taking the eye from the grid.
+/** Wrap a button's word in spans: one per letter, or one for the whole word. */
+function spell(id: string, each: boolean) {
+  const b = $(id), word = b.textContent ?? '';
+  b.setAttribute('aria-label', word);
+  b.replaceChildren(...(each ? [...word] : [word]).map((t, i) => {
+    const sp = document.createElement('span');
+    sp.textContent = t;
+    sp.style.setProperty('--i', String(i));
+    return sp;
+  }));
+}
+/** Play a button's one-off move again from the start, however fast the presses come. */
+function replay(el: HTMLElement, cls: string) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+spell('clear', true);
+spell('undo', false);
+spell('redo', false);
+for (const id of ['clear', 'undo', 'redo']) $(id).addEventListener('animationend', (e) => {
+  const b = $(id);
+  if (e.target === b.lastElementChild) b.classList.remove('swept', 'nudged');
+});
+/** Undo or redo, by button or key, with the word nudged back or forward when anything changed. */
+function stepHistory(back: boolean) {
+  if (back ? !history.canUndo : !history.canRedo) return;
+  if (back) history.undo(); else history.redo();
+  replay($(back ? 'undo' : 'redo'), 'nudged');
+  clearSelection();
+  updateLevel();
 }
 
 /** Anything picked: a box of cells, rows, groups, or a number (on touch). */
@@ -509,8 +563,28 @@ document.addEventListener('click', (e) => {
 $('play').onclick = togglePlay;
 // Random: each press picks a style, never the same one twice in a row; Shift keeps the style.
 let lastStyle = -1;
-let styleTimer = 0;
-$('random').onclick = (e) => {
+const randomBtn = $('random');
+randomBtn.querySelectorAll('span').forEach((l, i) => l.style.setProperty('--i', String(i)));
+/** Toss the letters: each its own small hop, tilt and delay, lit in your groups' colours, left to
+ * right as they are in the fabric (one group: every letter in its colour). Kept small on purpose:
+ * the grid filling is what should catch the eye, not the button. (neg2sode, 9 Dec 2026) */
+function rollRandom() {
+  const colours = runs(pattern()).map((r) => PALETTE[r.colour].hex).filter((c, i, a) => i === 0 || c !== a[i - 1]);
+  if (!colours.length) colours.push(PALETTE[0].hex);
+  randomBtn.querySelectorAll('span').forEach((l, i) => {
+    l.style.setProperty('--y', `${-2 - Math.random() * 2.5}px`);
+    l.style.setProperty('--r', `${(Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 14)}deg`);
+    l.style.setProperty('--d', `${i * 0.025 + Math.random() * 0.04}s`);
+    l.style.setProperty('--c', colours[i % colours.length]);
+  });
+  randomBtn.classList.remove('roll');
+  void randomBtn.offsetWidth; // start again from the top, however fast the presses come
+  randomBtn.classList.add('roll');
+  window.clearTimeout(rollTimer);
+  rollTimer = window.setTimeout(() => randomBtn.classList.remove('roll'), 700); // the last letter has landed
+}
+let rollTimer = 0;
+randomBtn.onclick = (e) => {
   engine.resume();
   const others = STYLES.map((_, i) => i).filter((i) => i !== lastStyle).sort(() => Math.random() - 0.5);
   const order = e.shiftKey && lastStyle >= 0 ? [lastStyle, ...others] : [...others, ...(lastStyle >= 0 ? [lastStyle] : [])];
@@ -518,15 +592,11 @@ $('random').onclick = (e) => {
   // threads and leaves zoomed cells alone.
   const area = fibre ? fibre.region : selRect();
   if (!fibre && area && allZoomed(area)) return;
+  rollRandom();
   const { pattern: next, style } = randomFillStyled(pattern(), area, Math.random, order);
   history.apply(next);
   if (style < 0) return;
   lastStyle = style;
-  const tag = $('style-tag');
-  tag.textContent = STYLES[style].name;
-  tag.classList.add('show');
-  window.clearTimeout(styleTimer);
-  styleTimer = window.setTimeout(() => tag.classList.remove('show'), 2200);
   view.glow = performance.now(); // your own notes glow briefly: Random kept them
   view.glowRect = area;
 };
@@ -703,8 +773,8 @@ function updateLevel() {
     if (!pop.hidden && !(e.target as HTMLElement).closest('.zoom-wrap')) pop.hidden = true;
   });
 }
-$('undo').onclick = () => { history.undo(); clearSelection(); updateLevel(); };
-$('redo').onclick = () => { history.redo(); clearSelection(); updateLevel(); };
+$('undo').onclick = () => stepHistory(true);
+$('redo').onclick = () => stepHistory(false);
 $('tool-draw').onclick = () => setTool('draw');
 $('tool-select').onclick = () => setTool('select');
 // A short note at the bottom of the screen that goes away by itself.
@@ -1226,6 +1296,7 @@ function doDeleteGroups() {
 }
 /** Clear notes in the selection, or everywhere if nothing is selected. Groups stay. */
 function doClearRect() {
+  replay($('clear'), 'swept');
   // Inside a region: its notes go, its fibres stay.
   if (fibre) return history.apply(clearRect(pattern(), fibre.region));
   // At thread level everything in the area goes, and emptied regions become plain cells again.
@@ -1685,10 +1756,10 @@ function renderTable() {
   // The working edge: where new cloth is made.
   const add = document.createElement('div');
   add.className = 'card add';
-  add.style.width = '44px';
+  add.style.width = `${Math.max(44, Math.round(4 * threadSeconds(projectBpm) * pps))}px`; // as wide as the fabric it makes: four threads at the table's tempo
   const plus = button('+', addFabric);
   plus.className = 'card-add';
-  plus.title = 'A new fabric at the end: one thread, to grow as you like';
+  plus.title = 'A new fabric at the end: one group of four threads, to grow as you like';
   plus.style.height = `${h}px`;
   add.append(plus);
   cards.append(add);
@@ -2403,13 +2474,13 @@ document.addEventListener('pointerdown', (e) => {
   if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-wrap')) closeBin();
 });
 
-/** A new fabric starts as a single cell: its groups are yours to grow. */
+/** A new fabric starts as one group of four threads, in a colour unlike the end of the one before. */
 function addFabric() {
   if (items.length >= MAX_FABRICS) return;
-  items.push(makeItem(single()));
+  items.push(makeItem(newFabric(items.at(-1)?.history.current)));
   save();
   pickCard(items.length - 1);
-  closeTable(items.length - 1); // straight into it: one cell is a small thing to have to tap
+  closeTable(items.length - 1); // straight into it: a new fabric is there to be filled
 }
 
 /** A copy right after the original: this is how a fabric is repeated, or varied. */
@@ -2873,7 +2944,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-  else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? history.redo() : history.undo(); clearSelection(); updateLevel(); }
+  else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); stepHistory(!e.shiftKey); }
   else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); doDuplicate(); }
   else if (mod && e.key.toLowerCase() === 'c') { if (!fibre) doCopy(); }
   else if (mod && e.key.toLowerCase() === 'v') { if (!fibre) doPaste(); }

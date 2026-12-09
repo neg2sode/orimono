@@ -70,6 +70,21 @@ export function single(): Pattern {
   return p;
 }
 
+/** How far apart (OKLab) a new fabric's colour must be from the one just before it: about Clay to Caramel. */
+const NEW_FABRIC_APART = 0.12;
+
+/** A new fabric, made after the last one on the table: one group of four threads, in the first
+ * colour (Clay, Peach, Honey…) clearly unlike the last group of the fabric before it. (neg2sode, 9 Dec 2026) */
+export function newFabric(before?: Pattern): Pattern {
+  const prev = before ? runs(before).at(-1)?.colour : undefined;
+  const colour = prev === undefined ? 0 : PALETTE.findIndex((_, c) => colourDistance(c, prev) >= NEW_FABRIC_APART);
+  const p: Pattern = { threads: [], groups: {}, shelf: { resting: [], reuse: 0 }, bpm: DEFAULT_BPM, nextId: 1 };
+  const gid = p.nextId++;
+  p.groups[gid] = { id: gid, colour: Math.max(0, colour) };
+  for (let i = 0; i < 4; i++) p.threads.push({ id: p.nextId++, group: gid, lanes: {} });
+  return p;
+}
+
 export function fresh(): Pattern {
   const p: Pattern = { threads: [], groups: {}, shelf: { resting: [], reuse: 0 }, bpm: DEFAULT_BPM, nextId: 1 };
   for (let g = 0; g < 4; g++) {

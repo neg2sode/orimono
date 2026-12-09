@@ -48,6 +48,19 @@ describe('Random (scenario 6)', () => {
     });
   });
 
+  it('every style plays something on uneven groups, down to groups of one', () => {
+    let p = insertAfter(fresh(), 5);
+    p = deleteCell(p, p.threads.length - 1); // 4+5+4+3
+    let q1 = insertAfter(fresh(), 0); // a group of one at the start
+    STYLES.forEach((_, i) => {
+      for (const shape of [p, q1]) {
+        const q = randomFill(shape, null, seeded(11), [i]);
+        expect(q.threads.some((t) => Object.keys(t.lanes).length > 0)).toBe(true);
+        expect(runs(q)).toEqual(runs(shape));
+      }
+    });
+  });
+
   it('never touches your notes, and leaves rows holding them alone', () => {
     let p = setHit(fresh(), 1, 'BD', { v: 0.3, mine: true });
     p = setHit(p, 2, 'SD', { v: 0.9 }); // a Random-made note
