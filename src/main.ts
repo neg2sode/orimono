@@ -2260,7 +2260,7 @@ const binEl = $('bin'), binWrap = $('bin-wrap'), binPop = $('bin-pop');
 function drawBin() {
   const scraps = $('bin-scraps');
   scraps.replaceChildren();
-  const last = bin.slice(-3), u = binWrap.offsetWidth / 64 || 76 / 64; // the can is drawn 64 wide
+  const last = bin.slice(-3), u = binWrap.offsetWidth / 64 || 70 / 64; // the can is drawn 64 wide
   const spots = [{ x: 22, r: -24 }, { x: 40, r: 18 }, { x: 31, r: -4 }].slice(3 - last.length);
   last.forEach((b, k) => {
     const cv = document.createElement('canvas'), w = 24 * u, h = 20 * u;
