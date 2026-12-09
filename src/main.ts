@@ -2260,14 +2260,15 @@ const binEl = $('bin'), binWrap = $('bin-wrap'), binPop = $('bin-pop');
 function drawBin() {
   const scraps = $('bin-scraps');
   scraps.replaceChildren();
-  const last = bin.slice(-3);
+  const last = bin.slice(-3), u = binWrap.offsetWidth / 64 || 76 / 64; // the can is drawn 64 wide
   const spots = [{ x: 22, r: -24 }, { x: 40, r: 18 }, { x: 31, r: -4 }].slice(3 - last.length);
   last.forEach((b, k) => {
-    const cv = document.createElement('canvas'), w = 24, h = 20;
+    const cv = document.createElement('canvas'), w = 24 * u, h = 20 * u;
+    cv.style.bottom = `calc(100% - ${20 * u}px)`;
     drawCloth(cv, b.pattern, w, h);
     cv.style.width = `${w}px`;
     cv.style.height = `${h}px`;
-    cv.style.left = `${spots[k].x - w / 2}px`;
+    cv.style.left = `${spots[k].x * u - w / 2}px`;
     cv.style.transform = `rotate(${spots[k].r}deg) skewX(${spots[k].r / 3}deg)`;
     scraps.append(cv);
   });
@@ -2285,7 +2286,7 @@ binEl.addEventListener('animationend', () => binEl.classList.remove('gulp', 'no'
 function sinkIntoBin(ghost: HTMLElement | null) {
   if (!ghost) return;
   const g = ghost.getBoundingClientRect(), b = binWrap.getBoundingClientRect();
-  const dx = b.left + b.width / 2 - (g.left + g.width / 2), dy = b.top + 14 - (g.top + g.height / 2);
+  const dx = b.left + b.width / 2 - (g.left + g.width / 2), dy = b.top + b.height * 0.2 - (g.top + g.height / 2);
   if (still()) return ghost.remove();
   void ghost.animate([{ translate: '0 0' }, { translate: `${dx}px ${dy - 18}px`, offset: 0.55 }, { translate: `${dx}px ${dy + 10}px`, opacity: 0 }], { duration: 260, easing: 'ease-in' }).finished.then(() => ghost.remove());
 }
@@ -2345,7 +2346,8 @@ function binNote(text: string) {
 function fillBin() {
   binNote('');
   $('bin-sub').textContent = bin.length ? `${bin.length} fabric${bin.length === 1 ? '' : 's'} · press one to put it back` : '';
-  $<HTMLButtonElement>('bin-empty').disabled = !bin.length;
+  $('bin-empty').hidden = !bin.length;
+  unsure();
   const list = $('bin-items');
   list.replaceChildren();
   for (let k = bin.length - 1; k >= 0; k--) {
@@ -2363,8 +2365,6 @@ function fillBin() {
 function openBin() {
   if (!tableOpen) return;
   fillBin();
-  $('bin-look').hidden = false;
-  $('bin-sure').hidden = true;
   binPop.hidden = false;
   binWrap.classList.add('open');
 }
@@ -2383,14 +2383,14 @@ binEl.onclick = () => (binPop.hidden ? openBin() : closeBin());
 $('bin-close').onclick = closeBin;
 $('bin-empty').onclick = () => {
   if (!bin.length) return;
-  $('bin-sure-what').textContent = bin.length === 1
-    ? "The fabric in it will be gone for good: it can't be put back after this."
-    : `The ${bin.length} fabrics in it will be gone for good: they can't be put back after this.`;
-  $('bin-look').hidden = true;
+  // Asked in place: the row of buttons turns into the question.
+  $('bin-sure-what').textContent = bin.length === 1 ? 'Gone for good?' : `All ${bin.length}, gone for good?`;
+  $('bin-row').hidden = true;
   $('bin-sure').hidden = false;
   $('bin-keep').focus({ preventScroll: true }); // the safe one has the keys
 };
-$('bin-keep').onclick = () => { $('bin-sure').hidden = true; $('bin-look').hidden = false; };
+function unsure() { $('bin-sure').hidden = true; $('bin-row').hidden = false; }
+$('bin-keep').onclick = unsure;
 $('bin-yes').onclick = () => {
   closeBin();
   bin = [];
@@ -2508,6 +2508,7 @@ function closeTable(i: number) {
   // The drawer belongs to the table: it slides away the moment the way in begins, not on
   // arrival. (The grid and its card both sit below it, so they move up together.)
   drawer.classList.add('leaving');
+  document.body.classList.add('bin-away'); // so does the bin
   diveSize = { w: stage.clientWidth, h: stage.clientHeight + drawer.offsetHeight }; // as it will be, with the drawer gone
   const pic = cardEls()[cur].querySelector<HTMLElement>('.card-pic')!;
   tick(); // draw the fabric (and lay it out) before it shows
@@ -2515,6 +2516,7 @@ function closeTable(i: number) {
   canvas.style.visibility = '';
   const done = () => {
     drawer.classList.remove('leaving');
+    document.body.classList.remove('bin-away');
     diveSize = null;
     table.hidden = true;
     tableOpen = tableBusy = false;
@@ -2860,7 +2862,7 @@ window.addEventListener('keydown', (e) => {
     // Out on the table: pick with the arrows, Enter goes in, ⌘D duplicates, Delete throws the
     // picked into the bin. While the bin is open, its buttons have the keys (Esc shuts it, or
     // steps back from "Empty the bin?").
-    if (!binPop.hidden) { if (e.key === 'Escape') { if (!$('bin-sure').hidden) $('bin-keep').click(); else closeBin(); } return; }
+    if (!binPop.hidden) { if (e.key === 'Escape') { if (!$('bin-sure').hidden) unsure(); else closeBin(); } return; }
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.key === 'Enter') closeTable(tableSel >= 0 ? tableSel : cur);
     else if (e.key === 'Escape') { if (tableSel >= 0) pickCard(-1); else closeTable(cur); }

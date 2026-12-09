@@ -112,16 +112,12 @@
         </svg>
       </button>
       <div id="bin-pop" role="dialog" aria-label="The bin" hidden>
-        <div id="bin-look">
-          <p class="bin-head">In the bin <small id="bin-sub"></small></p>
-          <div id="bin-items"></div>
-          <p id="bin-note" hidden></p>
-          <div class="bin-btns"><button id="bin-close" class="ghost">Close</button><button id="bin-empty" class="danger">Empty bin…</button></div>
-        </div>
-        <div id="bin-sure" hidden>
-          <p>Empty the bin?<br /><small id="bin-sure-what"></small></p>
-          <div class="bin-btns"><button id="bin-keep">Keep them</button><button id="bin-yes" class="danger">Empty bin</button></div>
-        </div>
+        <p class="bin-head">In the bin <small id="bin-sub"></small></p>
+        <div id="bin-items"></div>
+        <p id="bin-note" hidden></p>
+        <!-- Empty bin… asks right where it was pressed: the row turns into the question. -->
+        <div class="bin-btns" id="bin-row"><button id="bin-close" class="ghost">Close</button><button id="bin-empty" class="danger">Empty bin…</button></div>
+        <div class="bin-btns" id="bin-sure" hidden><small id="bin-sure-what"></small><button id="bin-keep">Keep</button><button id="bin-yes" class="danger sure">Empty bin</button></div>
       </div>
     </div>
     <!-- Phones on their side: too short for every row, the strip and the toolbar, so Orimono asks to be held upright. -->

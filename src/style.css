@@ -207,7 +207,7 @@ button:focus:not(:focus-visible) { outline: none; }
    seam between neighbours. The tempo thread runs over each line and back to the next. */
 #table { position: absolute; inset: 0; overflow: auto; z-index: 2; background: var(--bg); }
 #table[hidden] { display: none; }
-#cards { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-end; row-gap: 14px; padding: 0 36px; margin: 24px 18px 110px; } /* room at the end to scroll clear of the bin */
+#cards { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-end; row-gap: 14px; padding: 0 36px; margin: 24px 18px 124px; } /* room at the end to scroll clear of the bin */
 /* The shelf is a wooden drawer built into the top of the toolbar: shut, only its front edge and
    brass handle show (on the table, always, empty or not); pulled out, it sits above the toolbar
    and both stay in view. It is deep (220 px inside) to leave room for what it will hold later. */
@@ -351,8 +351,10 @@ body.at-table #drawer.leaving { height: 0; }
    opens a window right above itself: what is inside (press one to put it back) and Empty bin,
    which asks once more. */
 body.at-table .thread-tool { display: none; }
-#bin-wrap { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 55; width: 64px; height: 72px; pointer-events: none; }
-body:not(.at-table) #bin-wrap { display: none; }
+#bin-wrap { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 55; width: 76px; height: 86px; pointer-events: none;
+  transition: opacity 0.25s, transform 0.3s cubic-bezier(0.3, 1.3, 0.5, 1), visibility 0s; }
+/* The bin belongs to the table: going into a fabric it sinks a little and fades; back out, it rises again. */
+body:not(.at-table) #bin-wrap, body.bin-away #bin-wrap { opacity: 0; transform: translateY(14px) scale(0.9); visibility: hidden; transition: opacity 0.2s, transform 0.25s ease-in, visibility 0s 0.25s; }
 #bin { all: unset; position: absolute; inset: 0; cursor: pointer; pointer-events: auto; border-radius: 10px;
   transform-origin: 50% 90%; transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), filter 0.15s; }
 #bin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -381,14 +383,16 @@ body:not(.at-table) #bin-wrap { display: none; }
 .bin-head { font-weight: 600; }
 .bin-head small { font-weight: 400; margin-left: 4px; }
 #bin-items { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 2px; max-height: min(260px, 40vh); overflow: auto; }
-#bin-items:empty::before { content: 'Nothing in here. Drag a fabric onto the bin to throw it away: it waits in here until the bin is emptied.';
-  color: var(--secondary); line-height: 1.4; }
+#bin-items:empty::before { content: 'Nothing in here.'; color: var(--secondary); line-height: 1.4; }
 #bin-items button { display: flex; padding: 6px; }
 #bin-items canvas { display: block; outline: 1px solid #ffffff24; outline-offset: -1px; }
 #bin-note { margin-top: 8px !important; color: var(--warn); }
-.bin-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
-#bin-sure .bin-btns { margin-top: 12px; }
-@media (prefers-reduced-motion: reduce) { #bin, #bin-scraps canvas { transition: none; } #bin.no, #bin.gulp { animation: none; } }
+.bin-btns { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 12px; }
+#bin-sure small { margin-right: auto; line-height: 1.3; }
+#bin-yes { border-color: var(--warn); color: var(--warn); }
+#bin-sure:not([hidden]) { animation: bin-ask 0.18s ease-out; }
+@keyframes bin-ask { from { opacity: 0; transform: translateX(8px); } }
+@media (prefers-reduced-motion: reduce) { #bin, #bin-wrap, #bin-scraps canvas { transition: none !important; } #bin-sure { animation: none !important; } #bin.no, #bin.gulp { animation: none; } }
 
 #sound-note { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; background: var(--panel); color: var(--warn);
   border: 1px solid var(--warn); border-radius: 8px; padding: 8px 14px; font-size: 13px; }
