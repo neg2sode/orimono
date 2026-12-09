@@ -29,7 +29,8 @@ Other commands:
   Hover between two numbers: ✂ splits a group there, ⋈ merges two groups. The "+" at either end adds a new group;
   press it again in the same place to add cells to that group.
 - **Row names:** with Select, click a row's name for its level fader, mute and solo.
-- **Random:** fills your groups (or the selection) with a beat in one of six styles. Notes you drew yourself stay.
+- **Random:** fills your groups (or the selection) with a beat in one of twelve styles, a different one each press
+  (Shift-click: the same style again). Notes you drew yourself stay.
 - **Tempo knob:** drag up or right for faster, down or left for slower (Shift for fine), or scroll.
   Double-tap the knob or the number to type an exact tempo.
 - Space: Play/Stop · ⌘S / ⌘O: save / open the project · ⌘Z / ⇧⌘Z: undo/redo · Delete: clear selection · M: merge · ⌘D: duplicate · Esc: deselect.
@@ -59,15 +60,18 @@ The button at the top right shows where you are and where a press takes you.
   Out among the threads a region shows as a soft patch: press it to go in.
 - **Fabrics:** one whole screen of threads is a fabric. Press the right half of the button to zoom out to the table,
   where fabrics lie side by side in playing order, each as wide as it is long in time. Click a fabric to go in; click
-  its number to pick it (Duplicate, Delete) or drag the number to move it; the dashed "+" adds a new one-cell fabric
-  and goes straight into it.
+  its number to pick it; drag it by its number or its cloth to move it (on a touchscreen, rest a finger on the cloth
+  first). On a computer, ⌘/Shift-click or drag a box over the bare table to pick several, ⌘A for all. The dashed "+"
+  adds a new fabric of four threads and goes straight into it.
+- **The bin:** the grey can in the table's bottom-right corner. Drop fabrics on it to throw them away; press it to
+  look inside and put one back where it was; Empty bin (it asks once more) is the only way anything is gone for good.
   Play runs a shuttle through all of them, round and round, from wherever the shuttle rests (drag it to choose).
   Among the threads, the left half of the button slides on to the next fabric.
 - **Tempo on the table:** the thread along the top carries the table's tempo to every fabric through a tie with a
   bow. Pick a fabric's number, then press its bow to cut it: that fabric keeps a tempo of its own, set inside it
   with the tempo knob. Press again to tie it back. (Unpicked, the bow is just there to be plucked.)
 - **The drawer:** scroll up over the toolbar (on a touchscreen: swipe down on it), or press the drawer's handle, to
-  pull it out. Drag a fabric by its number onto it to keep a copy there (the fabric stays on the table);
+  pull it out. Drag a fabric onto it, open or shut, to keep a copy there (the fabric stays on the table);
   drag a stored fabric back down for a copy on the table.
 
 ## Code map
@@ -79,13 +83,17 @@ The button at the top right shows where you are and where a press takes you.
 | `src/history.ts` | Undo/redo, one gesture per step |
 | `src/picker.ts` | The accent picker (console only) |
 | `src/link.ts` | A fabric packed into a link, and back |
-| `src/random.ts` | Random fill into the user's groups |
+| `src/project.ts` | The project file (`.orimono`): save, open, strict checks |
+| `src/export.ts` | Export WAV (rendered offline, seamless loop) and MIDI |
+| `src/confetti.ts` | The confetti for the gift box |
+| `src/random.ts` | Random fill into the user's groups (twelve styles) |
 | `src/audio.ts` | Sample playback: velocity → strength, random takes, spill-over, choke |
 | `src/scheduler.ts` | Lookahead scheduler on the audio clock |
 | `src/layout.ts` | Geometry and hit-testing |
 | `src/render.ts` | Canvas drawing: strings, beads, string physics, number strip |
 | `src/main.ts` | Wiring: controls, gestures, keyboard, autosave |
 | `tools/build_kit.py` | Builds `public/kit/` (trimmed FLAC + manifest) from the source libraries |
+| `public/icons/` | The icon (the bow on the accent): SVG for tabs, PNGs for older browsers and home screens |
 
 ## Sounds
 
