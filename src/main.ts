@@ -801,30 +801,25 @@ function toast(text: string, ms = 2000) {
 }
 if (arrivalNote) toast(arrivalNote, 9000);
 
-// Safari (and every browser on iPhone and iPad) clears what a website stores when the site
-// isn't opened for 7 days, beats included; a Home Screen app is spared, but has storage of its
-// own, so the beats wouldn't come with it. So someone coming back after 5 days or more, with
-// beats on the table or in the drawer, is told plainly and offered the project file, which
-// nothing clears. Elsewhere nothing clears by itself, so nothing is said. (neg2sode, 13 Dec 2026)
+// Some browsers (Safari, and every browser on iPhone and iPad) clear what a website stores
+// when the site isn't opened for 7 days, beats included. So someone coming back after 5 days or
+// more, with beats on the table or in the drawer, is told plainly and offered the project file,
+// which nothing clears. The same card in every browser, with no guessing which browser it is:
+// saving a file is good advice anywhere, and there is nothing to keep up as browsers change.
+// (neg2sode, 13 Dec 2026)
 const LAST_VISIT_KEY = 'orimono.lastVisit';
 {
   const DAY = 86400000;
   let prev = 0;
   try { prev = Number(localStorage.getItem(LAST_VISIT_KEY)) || 0; localStorage.setItem(LAST_VISIT_KEY, String(Date.now())); } catch { /* storage blocked */ }
-  const ua = navigator.userAgent;
-  const apple = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const safari = /Safari\//.test(ua) && !/(Chrome|Chromium|Edg|OPR|Firefox|CriOS|FxiOS|EdgiOS)\//.test(ua);
-  const clears = apple || safari;
-  const homeScreen = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches;
   const hasBeats = items.some((it) => it.history.current.threads.some((t) => Object.keys(t.lanes).length)) || shelf.fabrics.length > 0;
-  if (prev && Date.now() - prev >= 5 * DAY && clears && !homeScreen && hasBeats && !welcoming && !arrivalNote) {
-    const who = safari ? 'Safari clears' : 'This browser may clear';
+  if (prev && Date.now() - prev >= 5 * DAY && hasBeats && !welcoming && !arrivalNote) {
     const note = document.createElement('div');
     note.id = 'keep-note';
     note.setAttribute('role', 'dialog');
     note.setAttribute('aria-labelledby', 'keep-note-title');
     note.innerHTML = `<h2 id="keep-note-title">Welcome back</h2>
-      <p>${who} what a website keeps when it isn\u2019t opened for 7 days, and that includes the beats here. To keep them for sure, save the project as a file: it opens again with <strong>Open project</strong> behind the name.</p>
+      <p>Some browsers, Safari among them, clear what a website keeps when it isn\u2019t opened for 7 days, and that would include the beats here. To keep them for sure, save the project as a file: it opens again with <strong>Open project</strong> behind the name.</p>
       <div class="keep-buttons"><button class="primary" id="keep-save">Save project</button><button id="keep-later">Not now</button></div>`;
     const close = () => { note.classList.add('leaving'); window.setTimeout(() => note.remove(), 200); };
     note.querySelector<HTMLButtonElement>('#keep-save')!.onclick = () => { saveProjectFile(); close(); };

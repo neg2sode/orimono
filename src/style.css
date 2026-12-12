@@ -551,7 +551,7 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; max-width: min(440px, calc(100vw - 32px)); text-align: center;
   background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 18px #0008; }
 
-/* Welcome back: keep the beats in a file (Safari clears a site's storage after 7 days away). */
+/* Welcome back: keep the beats in a file (some browsers clear a site's storage after 7 days away). */
 #keep-note { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 45; width: min(420px, calc(100vw - 32px));
   background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 14px; box-shadow: 0 10px 30px #000a;
   font-size: 14px; line-height: 1.45; transition: opacity 0.2s; }
