@@ -23,6 +23,12 @@ export interface RowMix { db: number; mute: boolean; solo: boolean }
 const KIT_CACHE = 'orimono-kit';
 /** The cymbals, in the order they load after everything else (open hat first: most beats use it). */
 const LATER: RowTag[] = ['OH', 'RD', 'CR'];
+/** 50 ms of Ogg Opus (325 bytes): whether this device decodes Opus at all. */
+const TINY_OPUS = 'T2dnUwACAAAAAAAAAAAuZ5AcAAAAAOOvOAABE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAC5nkBwBAAAAhbF2dQEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdmMgbGlib3B1c09nZ1MABJgKAAAAAAAALmeQHAIAAABghP7dA0UxOHiCAbdsfkDmAAAKvpqnvv+2hdcKceDda6DjxsXDMsZkHm5jUjpFDIpTj0QYsIxkq+yYlnlsVFMwVU6C5BbKWUnYxwldWXijP/esmIUDV0wlJ/WKw/WMdoevflpzXcfZ1s5DLQlJr2/POrQt+pViWY6ZIm/p7sN4nDPO6MaBALRugiY/ME/JXH0f/twSt8+fO9mtz1IDi3Sc2rtM405PPuoGocdHJe5WHcufNJPvQA==';
+/** A download that receives nothing for this long has stalled: drop it and ask again. */
+const STALL_MS = 8000;
+/** Downloads at once. */
+const LANES = 6;
 
 const CHOKE_FADE = 0.004; // seconds: short enough to feel instant, long enough not to click
 
@@ -159,10 +165,14 @@ export class Engine {
   /** For orimonoSound(): what the phone or browser says about the output. */
   info() {
     const c = this.ctx as AudioContext & { outputLatency?: number };
-    return { session: session()?.type ?? 'n/a', baseLatency: c.baseLatency, outputLatency: c.outputLatency, renewals: this.renewals };
+    const slow = [...this.loadLog].sort((a, b) => b.ms - a.ms).slice(0, 5);
+    return { session: session()?.type ?? 'n/a', baseLatency: c.baseLatency, outputLatency: c.outputLatency, renewals: this.renewals,
+      downloads: this.loadLog.length, slowest: slow.map((d) => `${d.file} ${d.ms} ms ${d.kb} KB`) };
   }
 
   private ready = false;
+  /** Each sound downloaded this time: how long it took (shown by orimonoSound()). */
+  loadLog: { file: string; ms: number; kb: number }[] = [];
   // Settled by load(): there from the start, so it can be waited on before loading begins.
   private settle!: { resolve: () => void; reject: (err: unknown) => void };
   private everything = new Promise<void>((resolve, reject) => { this.settle = { resolve, reject }; });
@@ -183,36 +193,80 @@ export class Engine {
   ) {
     let cache: Cache | null = null;
     try { cache = await caches.open(KIT_CACHE); } catch { /* no Cache Storage (private window, old browser): fetch every time */ }
-    // A dropped request on a phone is common; try each file a few times before giving up.
+    // One download, read as it arrives. Nothing in a browser ends a download that has stalled
+    // (on a phone connection one can sit receiving nothing until the device gives up, minutes
+    // later, and everything waiting on it waits too), so a watchdog does: no bytes for
+    // STALL_MS and it's dropped and asked for again.
+    const fetchBytes = async (url: string, init?: RequestInit) => {
+      const ctl = new AbortController();
+      let timer = 0;
+      const arm = () => { window.clearTimeout(timer); timer = window.setTimeout(() => ctl.abort(), STALL_MS); };
+      arm();
+      try {
+        const res = await fetch(url, { ...init, signal: ctl.signal });
+        if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
+        const type = res.headers.get('content-type') ?? '';
+        const reader = res.body?.getReader();
+        if (!reader) return { bytes: await res.arrayBuffer(), type };
+        const chunks: Uint8Array[] = [];
+        let n = 0;
+        for (;;) {
+          arm();
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          n += value.length;
+        }
+        const bytes = new Uint8Array(n);
+        let at = 0;
+        for (const c of chunks) { bytes.set(c, at); at += c.length; }
+        return { bytes: bytes.buffer, type };
+      } catch (err) {
+        throw ctl.signal.aborted ? new Error(`${url}: stalled (nothing for ${STALL_MS / 1000} s)`) : err;
+      } finally {
+        window.clearTimeout(timer);
+      }
+    };
+    // A dropped or stalled request on a phone is common; try each file a few times.
     const fetchTrying = async (url: string, init?: RequestInit) => {
       for (let tries = 0; ; tries++) {
         try {
-          const res = await fetch(url, init);
-          if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
-          return res;
+          return await fetchBytes(url, init);
         } catch (err) {
-          if (tries >= 3) throw err;
-          await new Promise((r) => setTimeout(r, 600 * 2 ** tries));
+          if (tries >= 4) throw err;
+          await new Promise((r) => setTimeout(r, 400 * 2 ** tries));
         }
       }
     };
-    // A sound file: from the device if it's there (its fingerprint is in its address, so a
-    // kept copy is always the right one), otherwise from the network, then kept.
-    const getKept = async (url: string) => {
+    // At most LANES downloads at once, taken in the order asked for: files arrive in priority
+    // order instead of all crawling along together and finishing near the end.
+    let busy = 0;
+    const waiting: (() => void)[] = [];
+    const inLane = async <T>(job: () => Promise<T>) => {
+      if (busy >= LANES) await new Promise<void>((r) => waiting.push(r));
+      busy++;
+      try { return await job(); } finally { busy--; waiting.shift()?.(); }
+    };
+    // A sound file's bytes: from the device if it's there (its fingerprint is in its address, so
+    // a kept copy is always the right one), otherwise from the network, then kept.
+    const getKept = async (url: string): Promise<ArrayBuffer> => {
       const kept = await cache?.match(url).catch(() => undefined);
-      if (kept) return kept;
-      const res = await fetchTrying(url);
-      void cache?.put(url, res.clone()).catch(() => { /* device full: just not kept */ });
-      return res;
+      if (kept) return kept.arrayBuffer();
+      const t0 = performance.now();
+      const { bytes, type } = await inLane(() => fetchTrying(url));
+      this.loadLog.push({ file: url.replace(/^.*\//, ''), ms: Math.round(performance.now() - t0), kb: Math.round(bytes.byteLength / 1024) });
+      // A copy for the cache: decoding takes the bytes over.
+      void cache?.put(url, new Response(bytes.slice(0), { headers: { 'content-type': type } })).catch(() => { /* device full: just not kept */ });
+      return bytes;
     };
     // The manifest says which sounds are current: always asked for afresh, with the kept copy
     // used only when the network fails (so a kit that was loaded once loads offline too).
     const manifestUrl = `${base}manifest.json`;
     let manifest: Manifest;
     try {
-      const res = await fetchTrying(manifestUrl, { cache: 'no-cache' });
-      void cache?.put(manifestUrl, res.clone()).catch(() => {});
-      manifest = await res.json();
+      const { bytes } = await fetchTrying(manifestUrl, { cache: 'no-cache' });
+      void cache?.put(manifestUrl, new Response(bytes.slice(0), { headers: { 'content-type': 'application/json' } })).catch(() => {});
+      manifest = JSON.parse(new TextDecoder().decode(bytes));
     } catch (err) {
       const kept = await cache?.match(manifestUrl).catch(() => undefined);
       if (!kept) throw err;
@@ -225,25 +279,18 @@ export class Engine {
     // sounds are still loading, if the page goes out of sight, and closing it would break
     // every decode still under way. Buffers are not tied to the context that made them.
     const decoder = new OfflineAudioContext(1, 1, this.ctx.sampleRate);
-    const fetchDecode = async (url: string) => decoder.decodeAudioData(await (await getKept(url)).arrayBuffer());
-    // Opus (a fifth of the size) where the device can decode it, FLAC where it can't. The first
-    // Opus file asked for settles which: null if it downloaded but wouldn't decode. A download
-    // that fails is a failure either way, not a reason to switch.
-    let probe: { take: TakeDef; buffer: Promise<AudioBuffer | null> } | undefined;
-    let opusWorks = true;
+    const fetchDecode = async (url: string) => decoder.decodeAudioData(await getKept(url));
+    // Opus (a fifth of the size) where the device can decode it, FLAC where it can't. Settled
+    // by decoding a tiny Opus clip carried in the code, so no download has to come first.
+    const opusWorks = manifest.rows.some((r) => r.layers.some((l) => l.takes.some((t) => t.opus)))
+      ? decoder.decodeAudioData(Uint8Array.from(atob(TINY_OPUS), (c) => c.charCodeAt(0)).buffer).then(() => true, () => false)
+      : Promise.resolve(false);
     const total = manifest.rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
     let done = 0;
     const decode = async (t: TakeDef): Promise<Take> => {
       let buffer: AudioBuffer | null = null;
-      if (t.opus && opusWorks) {
-        if (!probe) {
-          const ab = getKept(opusUrl(t)).then((r) => r.arrayBuffer());
-          probe = { take: t, buffer: ab.then((x) => decoder.decodeAudioData(x).catch(() => null)) };
-        }
-        const first = await probe.buffer;
-        if (!first) opusWorks = false;
-        else buffer = probe.take === t ? first : await fetchDecode(opusUrl(t)).catch(() => null);
-      }
+      // One Opus file that won't decode (damaged on the way, say) falls back to its FLAC.
+      if (t.opus && await opusWorks) buffer = await fetchDecode(opusUrl(t)).catch(() => null);
       buffer ??= await fetchDecode(flacUrl(t));
       done++;
       onProgress?.({ done, total, playable: this.ready });
