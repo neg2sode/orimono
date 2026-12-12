@@ -27,6 +27,8 @@ const LATER: RowTag[] = ['OH', 'RD', 'CR'];
 const TINY_OPUS = 'T2dnUwACAAAAAAAAAAAuZ5AcAAAAAOOvOAABE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAC5nkBwBAAAAhbF2dQEuT3B1c1RhZ3MGAAAAZmZtcGVnAQAAABQAAABlbmNvZGVyPUxhdmMgbGlib3B1c09nZ1MABJgKAAAAAAAALmeQHAIAAABghP7dA0UxOHiCAbdsfkDmAAAKvpqnvv+2hdcKceDda6DjxsXDMsZkHm5jUjpFDIpTj0QYsIxkq+yYlnlsVFMwVU6C5BbKWUnYxwldWXijP/esmIUDV0wlJ/WKw/WMdoevflpzXcfZ1s5DLQlJr2/POrQt+pViWY6ZIm/p7sN4nDPO6MaBALRugiY/ME/JXH0f/twSt8+fO9mtz1IDi3Sc2rtM405PPuoGocdHJe5WHcufNJPvQA==';
 /** A download that receives nothing for this long has stalled: drop it and ask again. */
 const STALL_MS = 8000;
+/** A sound not in after this long is also asked for from the mirror. */
+const HEDGE_MS = 3000;
 /** Downloads at once. */
 const LANES = 6;
 
@@ -167,12 +169,13 @@ export class Engine {
     const c = this.ctx as AudioContext & { outputLatency?: number };
     const slow = [...this.loadLog].sort((a, b) => b.ms - a.ms).slice(0, 5);
     return { session: session()?.type ?? 'n/a', baseLatency: c.baseLatency, outputLatency: c.outputLatency, renewals: this.renewals,
-      downloads: this.loadLog.length, slowest: slow.map((d) => `${d.file} ${d.ms} ms ${d.kb} KB`) };
+      downloads: this.loadLog.length, slowest: slow.map((d) => `${d.file} ${d.ms} ms ${d.kb} KB via ${d.via}`),
+      fromMirror: this.loadLog.filter((d) => d.via === 'mirror').length };
   }
 
   private ready = false;
   /** Each sound downloaded this time: how long it took (shown by orimonoSound()). */
-  loadLog: { file: string; ms: number; kb: number }[] = [];
+  loadLog: { file: string; ms: number; kb: number; via: string }[] = [];
   // Settled by load(): there from the start, so it can be waited on before loading begins.
   private settle!: { resolve: () => void; reject: (err: unknown) => void };
   private everything = new Promise<void>((resolve, reject) => { this.settle = { resolve, reject }; });
@@ -190,6 +193,8 @@ export class Engine {
     base = `${import.meta.env.BASE_URL}kit/`,
     onProgress?: (p: { done: number; total: number; playable: boolean }) => void,
     first: RowTag[] = [],
+    /** The same kit elsewhere (a mirror pinned to this build's files), for downloads that are slow. */
+    mirror = __KIT_MIRROR__,
   ) {
     let cache: Cache | null = null;
     try { cache = await caches.open(KIT_CACHE); } catch { /* no Cache Storage (private window, old browser): fetch every time */ }
@@ -197,8 +202,9 @@ export class Engine {
     // (on a phone connection one can sit receiving nothing until the device gives up, minutes
     // later, and everything waiting on it waits too), so a watchdog does: no bytes for
     // STALL_MS and it's dropped and asked for again.
-    const fetchBytes = async (url: string, init?: RequestInit) => {
+    const fetchBytes = async (url: string, init?: RequestInit, outer?: AbortSignal) => {
       const ctl = new AbortController();
+      outer?.addEventListener('abort', () => ctl.abort());
       let timer = 0;
       const arm = () => { window.clearTimeout(timer); timer = window.setTimeout(() => ctl.abort(), STALL_MS); };
       arm();
@@ -222,16 +228,47 @@ export class Engine {
         for (const c of chunks) { bytes.set(c, at); at += c.length; }
         return { bytes: bytes.buffer, type };
       } catch (err) {
-        throw ctl.signal.aborted ? new Error(`${url}: stalled (nothing for ${STALL_MS / 1000} s)`) : err;
+        throw ctl.signal.aborted && !outer?.aborted ? new Error(`${url}: stalled (nothing for ${STALL_MS / 1000} s)`) : err;
       } finally {
         window.clearTimeout(timer);
       }
     };
+    // A sound from GitHub, and, if it hasn't arrived within HEDGE_MS or GitHub fails, the same
+    // file from the mirror as well: whichever arrives first is used and the other is dropped.
+    // Requests to one site share one connection, so a second request to GitHub would stall
+    // along with the first; the mirror is a separate route. Once the mirror has won twice in a
+    // row, both are asked at once, until GitHub wins again.
+    let mirrorStreak = 0;
+    const fetchEither = (url: string, mirror?: string) => new Promise<{ bytes: ArrayBuffer; type: string; via: string }>((resolve, reject) => {
+      const sources = [url];
+      const ctls: AbortController[] = [];
+      let failed = 0, settled = false;
+      const go = (u: string) => {
+        const ctl = new AbortController();
+        ctls.push(ctl);
+        fetchBytes(u, undefined, ctl.signal).then((r) => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timer);
+          for (const c of ctls) if (c !== ctl) c.abort();
+          mirrorStreak = u === url ? 0 : mirrorStreak + 1;
+          resolve({ ...r, via: u === url ? 'github' : 'mirror' });
+        }, (err) => {
+          if (settled) return;
+          failed++;
+          if (mirror && sources.length === 1) return hedge();
+          if (failed === sources.length) { settled = true; window.clearTimeout(timer); reject(err); }
+        });
+      };
+      const hedge = () => { if (!mirror || sources.length > 1) return; sources.push(mirror); go(mirror); };
+      const timer = mirror ? window.setTimeout(hedge, mirrorStreak >= 2 ? 0 : HEDGE_MS) : 0;
+      go(url);
+    });
     // A dropped or stalled request on a phone is common; try each file a few times.
-    const fetchTrying = async (url: string, init?: RequestInit) => {
+    const fetchTrying = async (url: string, init?: RequestInit, mirror?: string) => {
       for (let tries = 0; ; tries++) {
         try {
-          return await fetchBytes(url, init);
+          return init ? { ...(await fetchBytes(url, init)), via: 'github' } : await fetchEither(url, mirror);
         } catch (err) {
           if (tries >= 4) throw err;
           await new Promise((r) => setTimeout(r, 400 * 2 ** tries));
@@ -249,12 +286,12 @@ export class Engine {
     };
     // A sound file's bytes: from the device if it's there (its fingerprint is in its address, so
     // a kept copy is always the right one), otherwise from the network, then kept.
-    const getKept = async (url: string): Promise<ArrayBuffer> => {
+    const getKept = async (url: string, mirrorUrl?: string): Promise<ArrayBuffer> => {
       const kept = await cache?.match(url).catch(() => undefined);
       if (kept) return kept.arrayBuffer();
       const t0 = performance.now();
-      const { bytes, type } = await inLane(() => fetchTrying(url));
-      this.loadLog.push({ file: url.replace(/^.*\//, ''), ms: Math.round(performance.now() - t0), kb: Math.round(bytes.byteLength / 1024) });
+      const { bytes, type, via } = await inLane(() => fetchTrying(url, undefined, mirrorUrl));
+      this.loadLog.push({ file: url.replace(/^.*\//, ''), ms: Math.round(performance.now() - t0), kb: Math.round(bytes.byteLength / 1024), via });
       // A copy for the cache: decoding takes the bytes over.
       void cache?.put(url, new Response(bytes.slice(0), { headers: { 'content-type': type } })).catch(() => { /* device full: just not kept */ });
       return bytes;
@@ -281,7 +318,7 @@ export class Engine {
     // sounds are still loading, if the page goes out of sight, and closing it would break
     // every decode still under way. Buffers are not tied to the context that made them.
     const decoder = new OfflineAudioContext(1, 1, this.ctx.sampleRate);
-    const fetchDecode = async (url: string) => decoder.decodeAudioData(await getKept(url));
+    const fetchDecode = async (url: string, file: string) => decoder.decodeAudioData(await getKept(url, mirror ? mirror + file : undefined));
     // Opus (a fifth of the size) where the device can decode it, FLAC where it can't. Settled
     // by decoding a tiny Opus clip carried in the code, so no download has to come first.
     const opusWorks = manifest.rows.some((r) => r.layers.some((l) => l.takes.some((t) => t.opus)))
@@ -292,8 +329,8 @@ export class Engine {
     const decode = async (t: TakeDef): Promise<Take> => {
       let buffer: AudioBuffer | null = null;
       // One Opus file that won't decode (damaged on the way, say) falls back to its FLAC.
-      if (t.opus && await opusWorks) buffer = await fetchDecode(opusUrl(t)).catch(() => null);
-      buffer ??= await fetchDecode(flacUrl(t));
+      if (t.opus && await opusWorks) buffer = await fetchDecode(opusUrl(t), t.opus).catch(() => null);
+      buffer ??= await fetchDecode(flacUrl(t), t.file);
       done++;
       onProgress?.({ done, total, playable: this.ready });
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
