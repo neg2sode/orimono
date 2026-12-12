@@ -74,6 +74,10 @@ function save() {
   saveTimer = window.setTimeout(saveNow, 300);
 }
 window.addEventListener('pagehide', () => { if (items.length) saveNow(); }); // nothing is lost by leaving quickly
+// Ask the browser to keep what Orimono stores (the table, the drawer, the sounds) rather than
+// clear it when the device runs short of space. Chrome and Safari decide quietly; Firefox would
+// ask the person with a pop-up, and it doesn't clear on its own anyway, so it isn't asked.
+if (!/Firefox\//.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => {});
 let nextItemId = 1;
 const makeItem = (p: Pattern, bpm: number | null = null): Item => ({ id: nextItemId++, bpm, history: new History(p, () => { save(); updatePanel(); }) });
 const bpmOf = (it: Item | undefined) => it?.bpm ?? projectBpm;

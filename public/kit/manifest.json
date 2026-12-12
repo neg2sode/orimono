@@ -13,12 +13,16 @@
       {
        "file": "CR-1-1.flac",
        "leadMs": 0,
-       "v": "1497524525"
+       "v": "1497524525",
+       "opus": "CR-1-1.ogg",
+       "ov": "56a7b528f5"
       },
       {
        "file": "CR-1-2.flac",
        "leadMs": 0,
-       "v": "c616f7a11e"
+       "v": "c616f7a11e",
+       "opus": "CR-1-2.ogg",
+       "ov": "bcb3249eb7"
       }
      ]
     },
@@ -28,12 +32,16 @@
       {
        "file": "CR-2-1.flac",
        "leadMs": 0,
-       "v": "722801566d"
+       "v": "722801566d",
+       "opus": "CR-2-1.ogg",
+       "ov": "ecb2d5bd77"
       },
       {
        "file": "CR-2-2.flac",
        "leadMs": 1,
-       "v": "6403eef11f"
+       "v": "6403eef11f",
+       "opus": "CR-2-2.ogg",
+       "ov": "7e16bf8e1a"
       }
      ]
     },
@@ -43,12 +51,16 @@
       {
        "file": "CR-3-1.flac",
        "leadMs": 5,
-       "v": "265873b7db"
+       "v": "265873b7db",
+       "opus": "CR-3-1.ogg",
+       "ov": "55665f7b38"
       },
       {
        "file": "CR-3-2.flac",
        "leadMs": 6,
-       "v": "c6cbe18bd1"
+       "v": "c6cbe18bd1",
+       "opus": "CR-3-2.ogg",
+       "ov": "e7c7f375e4"
       }
      ]
     },
@@ -58,12 +70,16 @@
       {
        "file": "CR-4-1.flac",
        "leadMs": 2,
-       "v": "9561d1ff9a"
+       "v": "9561d1ff9a",
+       "opus": "CR-4-1.ogg",
+       "ov": "7dfcd83fef"
       },
       {
        "file": "CR-4-2.flac",
        "leadMs": 5,
-       "v": "a9e97e871b"
+       "v": "a9e97e871b",
+       "opus": "CR-4-2.ogg",
+       "ov": "2894ed9e11"
       }
      ]
     },
@@ -73,12 +89,16 @@
       {
        "file": "CR-5-1.flac",
        "leadMs": 5,
-       "v": "359b6cf694"
+       "v": "359b6cf694",
+       "opus": "CR-5-1.ogg",
+       "ov": "088f2220b2"
       },
       {
        "file": "CR-5-2.flac",
        "leadMs": 5,
-       "v": "fb1ab30610"
+       "v": "fb1ab30610",
+       "opus": "CR-5-2.ogg",
+       "ov": "f0ed299236"
       }
      ]
     }
@@ -97,17 +117,23 @@
       {
        "file": "RD-1-1.flac",
        "leadMs": 0,
-       "v": "642d260289"
+       "v": "642d260289",
+       "opus": "RD-1-1.ogg",
+       "ov": "c769135cf9"
       },
       {
        "file": "RD-1-2.flac",
        "leadMs": 0,
-       "v": "acd105aca8"
+       "v": "acd105aca8",
+       "opus": "RD-1-2.ogg",
+       "ov": "13d8f3e764"
       },
       {
        "file": "RD-1-3.flac",
        "leadMs": 0,
-       "v": "e854bc7150"
+       "v": "e854bc7150",
+       "opus": "RD-1-3.ogg",
+       "ov": "2773a6509a"
       }
      ]
     },
@@ -117,17 +143,23 @@
       {
        "file": "RD-2-1.flac",
        "leadMs": 0,
-       "v": "19e75cb0ec"
+       "v": "19e75cb0ec",
+       "opus": "RD-2-1.ogg",
+       "ov": "d6c6bc80cd"
       },
       {
        "file": "RD-2-2.flac",
        "leadMs": 0,
-       "v": "efd683a3aa"
+       "v": "efd683a3aa",
+       "opus": "RD-2-2.ogg",
+       "ov": "c2416c7b7f"
       },
       {
        "file": "RD-2-3.flac",
        "leadMs": 0,
-       "v": "accf15b2a8"
+       "v": "accf15b2a8",
+       "opus": "RD-2-3.ogg",
+       "ov": "2301362d1d"
       }
      ]
     },
@@ -137,17 +169,23 @@
       {
        "file": "RD-3-1.flac",
        "leadMs": 0,
-       "v": "a632a45759"
+       "v": "a632a45759",
+       "opus": "RD-3-1.ogg",
+       "ov": "7ebab99365"
       },
       {
        "file": "RD-3-2.flac",
        "leadMs": 0,
-       "v": "3ebfdd8f5e"
+       "v": "3ebfdd8f5e",
+       "opus": "RD-3-2.ogg",
+       "ov": "dcf568a966"
       },
       {
        "file": "RD-3-3.flac",
        "leadMs": 0,
-       "v": "56b4d12c12"
+       "v": "56b4d12c12",
+       "opus": "RD-3-3.ogg",
+       "ov": "543d5e481d"
       }
      ]
     },
@@ -157,17 +195,23 @@
       {
        "file": "RD-4-1.flac",
        "leadMs": 0,
-       "v": "83a5e85354"
+       "v": "83a5e85354",
+       "opus": "RD-4-1.ogg",
+       "ov": "1b442e6e75"
       },
       {
        "file": "RD-4-2.flac",
        "leadMs": 0,
-       "v": "dc6963cba3"
+       "v": "dc6963cba3",
+       "opus": "RD-4-2.ogg",
+       "ov": "a9b48cbb7c"
       },
       {
        "file": "RD-4-3.flac",
        "leadMs": 0,
-       "v": "645b418d8b"
+       "v": "645b418d8b",
+       "opus": "RD-4-3.ogg",
+       "ov": "de771cb04f"
       }
      ]
     },
@@ -177,17 +221,23 @@
       {
        "file": "RD-5-1.flac",
        "leadMs": 0,
-       "v": "1daedba560"
+       "v": "1daedba560",
+       "opus": "RD-5-1.ogg",
+       "ov": "b9b3d6ade0"
       },
       {
        "file": "RD-5-2.flac",
        "leadMs": 0,
-       "v": "5c003b8081"
+       "v": "5c003b8081",
+       "opus": "RD-5-2.ogg",
+       "ov": "2a6ca07bb6"
       },
       {
        "file": "RD-5-3.flac",
        "leadMs": 0,
-       "v": "95cdd454fc"
+       "v": "95cdd454fc",
+       "opus": "RD-5-3.ogg",
+       "ov": "69e231306b"
       }
      ]
     }
@@ -206,12 +256,16 @@
       {
        "file": "OH-1-1.flac",
        "leadMs": 0,
-       "v": "45c11b2c01"
+       "v": "45c11b2c01",
+       "opus": "OH-1-1.ogg",
+       "ov": "5596cc9f4f"
       },
       {
        "file": "OH-1-2.flac",
        "leadMs": 0,
-       "v": "e5ea3d81a2"
+       "v": "e5ea3d81a2",
+       "opus": "OH-1-2.ogg",
+       "ov": "8c0b11eae0"
       }
      ]
     },
@@ -221,17 +275,23 @@
       {
        "file": "OH-2-1.flac",
        "leadMs": 0,
-       "v": "8201221958"
+       "v": "8201221958",
+       "opus": "OH-2-1.ogg",
+       "ov": "0b88da0a3d"
       },
       {
        "file": "OH-2-2.flac",
        "leadMs": 0,
-       "v": "d8efba066c"
+       "v": "d8efba066c",
+       "opus": "OH-2-2.ogg",
+       "ov": "eb1eb7db92"
       },
       {
        "file": "OH-2-3.flac",
        "leadMs": 0,
-       "v": "4a563a2196"
+       "v": "4a563a2196",
+       "opus": "OH-2-3.ogg",
+       "ov": "f054608d99"
       }
      ]
     },
@@ -241,12 +301,16 @@
       {
        "file": "OH-3-1.flac",
        "leadMs": 0,
-       "v": "8bad548bb0"
+       "v": "8bad548bb0",
+       "opus": "OH-3-1.ogg",
+       "ov": "69ad73822b"
       },
       {
        "file": "OH-3-2.flac",
        "leadMs": 0,
-       "v": "2217f1f8a5"
+       "v": "2217f1f8a5",
+       "opus": "OH-3-2.ogg",
+       "ov": "bbbd5eb601"
       }
      ]
     },
@@ -256,17 +320,23 @@
       {
        "file": "OH-4-1.flac",
        "leadMs": 0,
-       "v": "34d13ee6bd"
+       "v": "34d13ee6bd",
+       "opus": "OH-4-1.ogg",
+       "ov": "c856062882"
       },
       {
        "file": "OH-4-2.flac",
        "leadMs": 0,
-       "v": "46fcdb3d73"
+       "v": "46fcdb3d73",
+       "opus": "OH-4-2.ogg",
+       "ov": "e843fb36c3"
       },
       {
        "file": "OH-4-3.flac",
        "leadMs": 0,
-       "v": "1537d66cf1"
+       "v": "1537d66cf1",
+       "opus": "OH-4-3.ogg",
+       "ov": "92d664ad58"
       }
      ]
     },
@@ -276,17 +346,23 @@
       {
        "file": "OH-5-1.flac",
        "leadMs": 0,
-       "v": "f2c069d832"
+       "v": "f2c069d832",
+       "opus": "OH-5-1.ogg",
+       "ov": "e39a5c39d3"
       },
       {
        "file": "OH-5-2.flac",
        "leadMs": 0,
-       "v": "22482673b7"
+       "v": "22482673b7",
+       "opus": "OH-5-2.ogg",
+       "ov": "67f339abee"
       },
       {
        "file": "OH-5-3.flac",
        "leadMs": 0,
-       "v": "f031537822"
+       "v": "f031537822",
+       "opus": "OH-5-3.ogg",
+       "ov": "ebf9ab0ab7"
       }
      ]
     }
@@ -307,17 +383,23 @@
       {
        "file": "CH-1-1.flac",
        "leadMs": 0,
-       "v": "44b74df410"
+       "v": "44b74df410",
+       "opus": "CH-1-1.ogg",
+       "ov": "9dcfa4aad6"
       },
       {
        "file": "CH-1-2.flac",
        "leadMs": 0,
-       "v": "0fc3cf2629"
+       "v": "0fc3cf2629",
+       "opus": "CH-1-2.ogg",
+       "ov": "6fbe33476b"
       },
       {
        "file": "CH-1-3.flac",
        "leadMs": 0,
-       "v": "f83f3c0c6f"
+       "v": "f83f3c0c6f",
+       "opus": "CH-1-3.ogg",
+       "ov": "49632867cf"
       }
      ]
     },
@@ -327,17 +409,23 @@
       {
        "file": "CH-2-1.flac",
        "leadMs": 0,
-       "v": "37fee09ae7"
+       "v": "37fee09ae7",
+       "opus": "CH-2-1.ogg",
+       "ov": "313b9bda11"
       },
       {
        "file": "CH-2-2.flac",
        "leadMs": 0,
-       "v": "82537a5e34"
+       "v": "82537a5e34",
+       "opus": "CH-2-2.ogg",
+       "ov": "fe0cbd4924"
       },
       {
        "file": "CH-2-3.flac",
        "leadMs": 0,
-       "v": "2df251a470"
+       "v": "2df251a470",
+       "opus": "CH-2-3.ogg",
+       "ov": "1d2a1517e6"
       }
      ]
     },
@@ -347,17 +435,23 @@
       {
        "file": "CH-3-1.flac",
        "leadMs": 0,
-       "v": "3262c98a3a"
+       "v": "3262c98a3a",
+       "opus": "CH-3-1.ogg",
+       "ov": "44a47bcebd"
       },
       {
        "file": "CH-3-2.flac",
        "leadMs": 0,
-       "v": "8c9dca87b1"
+       "v": "8c9dca87b1",
+       "opus": "CH-3-2.ogg",
+       "ov": "21cfa67f3a"
       },
       {
        "file": "CH-3-3.flac",
        "leadMs": 0,
-       "v": "b25f19c276"
+       "v": "b25f19c276",
+       "opus": "CH-3-3.ogg",
+       "ov": "ffaa48b119"
       }
      ]
     },
@@ -367,17 +461,23 @@
       {
        "file": "CH-4-1.flac",
        "leadMs": 0,
-       "v": "16613828e1"
+       "v": "16613828e1",
+       "opus": "CH-4-1.ogg",
+       "ov": "06226f115d"
       },
       {
        "file": "CH-4-2.flac",
        "leadMs": 0,
-       "v": "23de5c602e"
+       "v": "23de5c602e",
+       "opus": "CH-4-2.ogg",
+       "ov": "30d96f104d"
       },
       {
        "file": "CH-4-3.flac",
        "leadMs": 0,
-       "v": "64d86b9ddb"
+       "v": "64d86b9ddb",
+       "opus": "CH-4-3.ogg",
+       "ov": "b4673bcb1f"
       }
      ]
     },
@@ -387,17 +487,23 @@
       {
        "file": "CH-5-1.flac",
        "leadMs": 0,
-       "v": "381ec86558"
+       "v": "381ec86558",
+       "opus": "CH-5-1.ogg",
+       "ov": "4dd8c13018"
       },
       {
        "file": "CH-5-2.flac",
        "leadMs": 0,
-       "v": "18e4c9976c"
+       "v": "18e4c9976c",
+       "opus": "CH-5-2.ogg",
+       "ov": "f884874e31"
       },
       {
        "file": "CH-5-3.flac",
        "leadMs": 0,
-       "v": "6c8a19d26c"
+       "v": "6c8a19d26c",
+       "opus": "CH-5-3.ogg",
+       "ov": "5935c2ca62"
       }
      ]
     }
@@ -418,7 +524,9 @@
       {
        "file": "PH-1-1.flac",
        "leadMs": 1,
-       "v": "b3e8c1c6c1"
+       "v": "b3e8c1c6c1",
+       "opus": "PH-1-1.ogg",
+       "ov": "55d4616bac"
       }
      ]
     },
@@ -428,12 +536,16 @@
       {
        "file": "PH-2-1.flac",
        "leadMs": 12,
-       "v": "e6cefde17e"
+       "v": "e6cefde17e",
+       "opus": "PH-2-1.ogg",
+       "ov": "7e662ec5ce"
       },
       {
        "file": "PH-2-2.flac",
        "leadMs": 9,
-       "v": "48b8f9a39c"
+       "v": "48b8f9a39c",
+       "opus": "PH-2-2.ogg",
+       "ov": "fc66998568"
       }
      ]
     },
@@ -443,7 +555,9 @@
       {
        "file": "PH-3-1.flac",
        "leadMs": 2,
-       "v": "d9525faadf"
+       "v": "d9525faadf",
+       "opus": "PH-3-1.ogg",
+       "ov": "e17511ec79"
       }
      ]
     },
@@ -453,12 +567,16 @@
       {
        "file": "PH-4-1.flac",
        "leadMs": 1,
-       "v": "7f8f94e762"
+       "v": "7f8f94e762",
+       "opus": "PH-4-1.ogg",
+       "ov": "b7dcffa434"
       },
       {
        "file": "PH-4-2.flac",
        "leadMs": 10,
-       "v": "9df0b97ccc"
+       "v": "9df0b97ccc",
+       "opus": "PH-4-2.ogg",
+       "ov": "30f7f44fb6"
       }
      ]
     },
@@ -468,12 +586,16 @@
       {
        "file": "PH-5-1.flac",
        "leadMs": 9,
-       "v": "22de7bbb3c"
+       "v": "22de7bbb3c",
+       "opus": "PH-5-1.ogg",
+       "ov": "7420a2be04"
       },
       {
        "file": "PH-5-2.flac",
        "leadMs": 18,
-       "v": "b2cc06f4e8"
+       "v": "b2cc06f4e8",
+       "opus": "PH-5-2.ogg",
+       "ov": "4e4a8de19d"
       }
      ]
     }
@@ -492,72 +614,100 @@
       {
        "file": "SH-1-1.flac",
        "leadMs": 32,
-       "v": "91248e916c"
+       "v": "91248e916c",
+       "opus": "SH-1-1.ogg",
+       "ov": "eaa6f13f0d"
       },
       {
        "file": "SH-1-2.flac",
        "leadMs": 6,
-       "v": "72f3ea3a5a"
+       "v": "72f3ea3a5a",
+       "opus": "SH-1-2.ogg",
+       "ov": "656b1470a4"
       },
       {
        "file": "SH-1-3.flac",
        "leadMs": 8,
-       "v": "5a5a17d3fd"
+       "v": "5a5a17d3fd",
+       "opus": "SH-1-3.ogg",
+       "ov": "7adf8d1a0a"
       },
       {
        "file": "SH-1-4.flac",
        "leadMs": 2,
-       "v": "b4eb76ed9b"
+       "v": "b4eb76ed9b",
+       "opus": "SH-1-4.ogg",
+       "ov": "758c4b1a72"
       },
       {
        "file": "SH-1-5.flac",
        "leadMs": 1,
-       "v": "d3c58681d7"
+       "v": "d3c58681d7",
+       "opus": "SH-1-5.ogg",
+       "ov": "27b899b227"
       },
       {
        "file": "SH-1-6.flac",
        "leadMs": 6,
-       "v": "fdcce682a5"
+       "v": "fdcce682a5",
+       "opus": "SH-1-6.ogg",
+       "ov": "b87390d04f"
       },
       {
        "file": "SH-1-7.flac",
        "leadMs": 9,
-       "v": "fa0e878b51"
+       "v": "fa0e878b51",
+       "opus": "SH-1-7.ogg",
+       "ov": "abc07045ed"
       },
       {
        "file": "SH-1-8.flac",
        "leadMs": 5,
-       "v": "68e813377c"
+       "v": "68e813377c",
+       "opus": "SH-1-8.ogg",
+       "ov": "d73af77c15"
       },
       {
        "file": "SH-1-9.flac",
        "leadMs": 2,
-       "v": "1284824115"
+       "v": "1284824115",
+       "opus": "SH-1-9.ogg",
+       "ov": "82d420ca43"
       },
       {
        "file": "SH-1-10.flac",
        "leadMs": 2,
-       "v": "cfcb3fd341"
+       "v": "cfcb3fd341",
+       "opus": "SH-1-10.ogg",
+       "ov": "d637fa11d3"
       },
       {
        "file": "SH-1-11.flac",
        "leadMs": 4,
-       "v": "978ae0dc50"
+       "v": "978ae0dc50",
+       "opus": "SH-1-11.ogg",
+       "ov": "11835adb8f"
       },
       {
        "file": "SH-1-12.flac",
        "leadMs": 3,
-       "v": "94ff2cc48d"
+       "v": "94ff2cc48d",
+       "opus": "SH-1-12.ogg",
+       "ov": "ec30746f71"
       },
       {
        "file": "SH-1-13.flac",
        "leadMs": 15,
-       "v": "01f595374c"
+       "v": "01f595374c",
+       "opus": "SH-1-13.ogg",
+       "ov": "30b7d6f123"
       },
       {
        "file": "SH-1-14.flac",
        "leadMs": 7,
-       "v": "e3c26c44ec"
+       "v": "e3c26c44ec",
+       "opus": "SH-1-14.ogg",
+       "ov": "cf9e42e410"
       }
      ]
     }
@@ -576,12 +726,16 @@
       {
        "file": "TB-1-1.flac",
        "leadMs": 118,
-       "v": "0511d6a468"
+       "v": "0511d6a468",
+       "opus": "TB-1-1.ogg",
+       "ov": "31fa7d241f"
       },
       {
        "file": "TB-1-2.flac",
        "leadMs": 47,
-       "v": "904de61196"
+       "v": "904de61196",
+       "opus": "TB-1-2.ogg",
+       "ov": "53a43900e4"
       }
      ]
     }
@@ -600,7 +754,9 @@
       {
        "file": "CB-1-1.flac",
        "leadMs": 1,
-       "v": "e709128863"
+       "v": "e709128863",
+       "opus": "CB-1-1.ogg",
+       "ov": "bff97bf5a8"
       }
      ]
     },
@@ -610,7 +766,9 @@
       {
        "file": "CB-2-1.flac",
        "leadMs": 1,
-       "v": "4c91058b1f"
+       "v": "4c91058b1f",
+       "opus": "CB-2-1.ogg",
+       "ov": "d4b5c53733"
       }
      ]
     }
@@ -629,7 +787,9 @@
       {
        "file": "CL-1-1.flac",
        "leadMs": 2,
-       "v": "d03a06ccad"
+       "v": "d03a06ccad",
+       "opus": "CL-1-1.ogg",
+       "ov": "cb87841cca"
       }
      ]
     },
@@ -639,7 +799,9 @@
       {
        "file": "CL-2-1.flac",
        "leadMs": 2,
-       "v": "52b3f866d9"
+       "v": "52b3f866d9",
+       "opus": "CL-2-1.ogg",
+       "ov": "e3feaabe6e"
       }
      ]
     },
@@ -649,7 +811,9 @@
       {
        "file": "CL-3-1.flac",
        "leadMs": 2,
-       "v": "8efafd4acf"
+       "v": "8efafd4acf",
+       "opus": "CL-3-1.ogg",
+       "ov": "ba90e96dee"
       }
      ]
     }
@@ -668,32 +832,44 @@
       {
        "file": "CP-1-1.flac",
        "leadMs": 2,
-       "v": "3327752042"
+       "v": "3327752042",
+       "opus": "CP-1-1.ogg",
+       "ov": "21557bd0e4"
       },
       {
        "file": "CP-1-2.flac",
        "leadMs": 2,
-       "v": "b726344dcd"
+       "v": "b726344dcd",
+       "opus": "CP-1-2.ogg",
+       "ov": "a4d87bb9f5"
       },
       {
        "file": "CP-1-3.flac",
        "leadMs": 2,
-       "v": "17843a7bc6"
+       "v": "17843a7bc6",
+       "opus": "CP-1-3.ogg",
+       "ov": "f565fdb978"
       },
       {
        "file": "CP-1-4.flac",
        "leadMs": 3,
-       "v": "b0e8e41db5"
+       "v": "b0e8e41db5",
+       "opus": "CP-1-4.ogg",
+       "ov": "14af14785b"
       },
       {
        "file": "CP-1-5.flac",
        "leadMs": 3,
-       "v": "d33d190584"
+       "v": "d33d190584",
+       "opus": "CP-1-5.ogg",
+       "ov": "aeea98d094"
       },
       {
        "file": "CP-1-6.flac",
        "leadMs": 2,
-       "v": "a49665a81d"
+       "v": "a49665a81d",
+       "opus": "CP-1-6.ogg",
+       "ov": "4b47aabfc1"
       }
      ]
     }
@@ -712,12 +888,16 @@
       {
        "file": "BG-1-1.flac",
        "leadMs": 4,
-       "v": "1e61c439ec"
+       "v": "1e61c439ec",
+       "opus": "BG-1-1.ogg",
+       "ov": "d439e977fd"
       },
       {
        "file": "BG-1-2.flac",
        "leadMs": 1,
-       "v": "66c72a54fc"
+       "v": "66c72a54fc",
+       "opus": "BG-1-2.ogg",
+       "ov": "a75b3c9d27"
       }
      ]
     },
@@ -727,12 +907,16 @@
       {
        "file": "BG-2-1.flac",
        "leadMs": 4,
-       "v": "4fcde785f7"
+       "v": "4fcde785f7",
+       "opus": "BG-2-1.ogg",
+       "ov": "d352778006"
       },
       {
        "file": "BG-2-2.flac",
        "leadMs": 2,
-       "v": "4c5fc41d8d"
+       "v": "4c5fc41d8d",
+       "opus": "BG-2-2.ogg",
+       "ov": "d8b57fab06"
       }
      ]
     },
@@ -742,12 +926,16 @@
       {
        "file": "BG-3-1.flac",
        "leadMs": 4,
-       "v": "63e811c7e3"
+       "v": "63e811c7e3",
+       "opus": "BG-3-1.ogg",
+       "ov": "602723c4db"
       },
       {
        "file": "BG-3-2.flac",
        "leadMs": 4,
-       "v": "11e4a98b3f"
+       "v": "11e4a98b3f",
+       "opus": "BG-3-2.ogg",
+       "ov": "534759a613"
       }
      ]
     }
@@ -766,12 +954,16 @@
       {
        "file": "CG-1-1.flac",
        "leadMs": 1,
-       "v": "b8997d7012"
+       "v": "b8997d7012",
+       "opus": "CG-1-1.ogg",
+       "ov": "d5857c8cdf"
       },
       {
        "file": "CG-1-2.flac",
        "leadMs": 1,
-       "v": "046daaa05c"
+       "v": "046daaa05c",
+       "opus": "CG-1-2.ogg",
+       "ov": "078c187473"
       }
      ]
     },
@@ -781,12 +973,16 @@
       {
        "file": "CG-2-1.flac",
        "leadMs": 1,
-       "v": "595504bb7d"
+       "v": "595504bb7d",
+       "opus": "CG-2-1.ogg",
+       "ov": "7cf3f58f95"
       },
       {
        "file": "CG-2-2.flac",
        "leadMs": 1,
-       "v": "66b0abd37f"
+       "v": "66b0abd37f",
+       "opus": "CG-2-2.ogg",
+       "ov": "6e1b756d80"
       }
      ]
     },
@@ -796,12 +992,16 @@
       {
        "file": "CG-3-1.flac",
        "leadMs": 0,
-       "v": "ed8b1273c7"
+       "v": "ed8b1273c7",
+       "opus": "CG-3-1.ogg",
+       "ov": "0401a33a25"
       },
       {
        "file": "CG-3-2.flac",
        "leadMs": 1,
-       "v": "d817573137"
+       "v": "d817573137",
+       "opus": "CG-3-2.ogg",
+       "ov": "07e60c0645"
       }
      ]
     }
@@ -820,12 +1020,16 @@
       {
        "file": "DB-1-1.flac",
        "leadMs": 0,
-       "v": "cc88259635"
+       "v": "cc88259635",
+       "opus": "DB-1-1.ogg",
+       "ov": "c8b10203c0"
       },
       {
        "file": "DB-1-2.flac",
        "leadMs": 1,
-       "v": "c02b503c1e"
+       "v": "c02b503c1e",
+       "opus": "DB-1-2.ogg",
+       "ov": "15b9618c22"
       }
      ]
     },
@@ -835,12 +1039,16 @@
       {
        "file": "DB-2-1.flac",
        "leadMs": 0,
-       "v": "4b2bfde0d3"
+       "v": "4b2bfde0d3",
+       "opus": "DB-2-1.ogg",
+       "ov": "2cab15b0a8"
       },
       {
        "file": "DB-2-2.flac",
        "leadMs": 1,
-       "v": "1e785189c1"
+       "v": "1e785189c1",
+       "opus": "DB-2-2.ogg",
+       "ov": "265a13e4b5"
       }
      ]
     }
@@ -859,7 +1067,9 @@
       {
        "file": "HT-1-1.flac",
        "leadMs": 0,
-       "v": "8a73f7c767"
+       "v": "8a73f7c767",
+       "opus": "HT-1-1.ogg",
+       "ov": "b3a3becf6f"
       }
      ]
     },
@@ -869,12 +1079,16 @@
       {
        "file": "HT-2-1.flac",
        "leadMs": 0,
-       "v": "37ff2a69d0"
+       "v": "37ff2a69d0",
+       "opus": "HT-2-1.ogg",
+       "ov": "049d83f47b"
       },
       {
        "file": "HT-2-2.flac",
        "leadMs": 0,
-       "v": "592cd470b8"
+       "v": "592cd470b8",
+       "opus": "HT-2-2.ogg",
+       "ov": "8d51374588"
       }
      ]
     },
@@ -884,12 +1098,16 @@
       {
        "file": "HT-3-1.flac",
        "leadMs": 0,
-       "v": "983ffaff43"
+       "v": "983ffaff43",
+       "opus": "HT-3-1.ogg",
+       "ov": "ab275305ce"
       },
       {
        "file": "HT-3-2.flac",
        "leadMs": 0,
-       "v": "5b07d017a3"
+       "v": "5b07d017a3",
+       "opus": "HT-3-2.ogg",
+       "ov": "35d990da1e"
       }
      ]
     },
@@ -899,12 +1117,16 @@
       {
        "file": "HT-4-1.flac",
        "leadMs": 0,
-       "v": "c7af9c30c2"
+       "v": "c7af9c30c2",
+       "opus": "HT-4-1.ogg",
+       "ov": "8aebf07ded"
       },
       {
        "file": "HT-4-2.flac",
        "leadMs": 0,
-       "v": "3f97795e73"
+       "v": "3f97795e73",
+       "opus": "HT-4-2.ogg",
+       "ov": "5b4efc5136"
       }
      ]
     },
@@ -914,12 +1136,16 @@
       {
        "file": "HT-5-1.flac",
        "leadMs": 0,
-       "v": "16402a5e97"
+       "v": "16402a5e97",
+       "opus": "HT-5-1.ogg",
+       "ov": "4f1e2c118d"
       },
       {
        "file": "HT-5-2.flac",
        "leadMs": 0,
-       "v": "ff07334cfc"
+       "v": "ff07334cfc",
+       "opus": "HT-5-2.ogg",
+       "ov": "0f131f73b1"
       }
      ]
     }
@@ -938,17 +1164,23 @@
       {
        "file": "FT-1-1.flac",
        "leadMs": 0,
-       "v": "042a6e5806"
+       "v": "042a6e5806",
+       "opus": "FT-1-1.ogg",
+       "ov": "9fe0df18a5"
       },
       {
        "file": "FT-1-2.flac",
        "leadMs": 0,
-       "v": "ec592b5b22"
+       "v": "ec592b5b22",
+       "opus": "FT-1-2.ogg",
+       "ov": "3a9f0dcd15"
       },
       {
        "file": "FT-1-3.flac",
        "leadMs": 0,
-       "v": "db46a89c8b"
+       "v": "db46a89c8b",
+       "opus": "FT-1-3.ogg",
+       "ov": "37a4506b7f"
       }
      ]
     },
@@ -958,17 +1190,23 @@
       {
        "file": "FT-2-1.flac",
        "leadMs": 0,
-       "v": "392867a7de"
+       "v": "392867a7de",
+       "opus": "FT-2-1.ogg",
+       "ov": "d47f1c9d66"
       },
       {
        "file": "FT-2-2.flac",
        "leadMs": 1,
-       "v": "e674ca0efe"
+       "v": "e674ca0efe",
+       "opus": "FT-2-2.ogg",
+       "ov": "0c54c27303"
       },
       {
        "file": "FT-2-3.flac",
        "leadMs": 1,
-       "v": "615e7b0481"
+       "v": "615e7b0481",
+       "opus": "FT-2-3.ogg",
+       "ov": "69dbdf37b2"
       }
      ]
     },
@@ -978,17 +1216,23 @@
       {
        "file": "FT-3-1.flac",
        "leadMs": 1,
-       "v": "4f838c866f"
+       "v": "4f838c866f",
+       "opus": "FT-3-1.ogg",
+       "ov": "0f53d41188"
       },
       {
        "file": "FT-3-2.flac",
        "leadMs": 1,
-       "v": "6159f8d839"
+       "v": "6159f8d839",
+       "opus": "FT-3-2.ogg",
+       "ov": "44a546f28d"
       },
       {
        "file": "FT-3-3.flac",
        "leadMs": 1,
-       "v": "4396e1cb24"
+       "v": "4396e1cb24",
+       "opus": "FT-3-3.ogg",
+       "ov": "ccdc52ff7a"
       }
      ]
     },
@@ -998,17 +1242,23 @@
       {
        "file": "FT-4-1.flac",
        "leadMs": 0,
-       "v": "6df4ce9a0e"
+       "v": "6df4ce9a0e",
+       "opus": "FT-4-1.ogg",
+       "ov": "c138750c1a"
       },
       {
        "file": "FT-4-2.flac",
        "leadMs": 0,
-       "v": "f884f08b91"
+       "v": "f884f08b91",
+       "opus": "FT-4-2.ogg",
+       "ov": "0d9fdc60af"
       },
       {
        "file": "FT-4-3.flac",
        "leadMs": 0,
-       "v": "e850b9b523"
+       "v": "e850b9b523",
+       "opus": "FT-4-3.ogg",
+       "ov": "67dbdf6b26"
       }
      ]
     },
@@ -1018,17 +1268,23 @@
       {
        "file": "FT-5-1.flac",
        "leadMs": 0,
-       "v": "9439707d2f"
+       "v": "9439707d2f",
+       "opus": "FT-5-1.ogg",
+       "ov": "0a62a4ecf1"
       },
       {
        "file": "FT-5-2.flac",
        "leadMs": 0,
-       "v": "21853d7cbc"
+       "v": "21853d7cbc",
+       "opus": "FT-5-2.ogg",
+       "ov": "ba048f6e9a"
       },
       {
        "file": "FT-5-3.flac",
        "leadMs": 0,
-       "v": "35c42e1176"
+       "v": "35c42e1176",
+       "opus": "FT-5-3.ogg",
+       "ov": "e02169c36d"
       }
      ]
     }
@@ -1047,17 +1303,23 @@
       {
        "file": "SD-1-1.flac",
        "leadMs": 2,
-       "v": "cab8de860d"
+       "v": "cab8de860d",
+       "opus": "SD-1-1.ogg",
+       "ov": "6f04fbcab7"
       },
       {
        "file": "SD-1-2.flac",
        "leadMs": 1,
-       "v": "b9d7b15436"
+       "v": "b9d7b15436",
+       "opus": "SD-1-2.ogg",
+       "ov": "bbbba9be8a"
       },
       {
        "file": "SD-1-3.flac",
        "leadMs": 1,
-       "v": "32e6fb268c"
+       "v": "32e6fb268c",
+       "opus": "SD-1-3.ogg",
+       "ov": "0c4889d9c8"
       }
      ]
     },
@@ -1067,17 +1329,23 @@
       {
        "file": "SD-2-1.flac",
        "leadMs": 1,
-       "v": "b7e7e4d1f0"
+       "v": "b7e7e4d1f0",
+       "opus": "SD-2-1.ogg",
+       "ov": "6f1f986e40"
       },
       {
        "file": "SD-2-2.flac",
        "leadMs": 1,
-       "v": "b286212afd"
+       "v": "b286212afd",
+       "opus": "SD-2-2.ogg",
+       "ov": "c2193b13ca"
       },
       {
        "file": "SD-2-3.flac",
        "leadMs": 2,
-       "v": "d93a9ab16a"
+       "v": "d93a9ab16a",
+       "opus": "SD-2-3.ogg",
+       "ov": "271262c1d1"
       }
      ]
     },
@@ -1087,17 +1355,23 @@
       {
        "file": "SD-3-1.flac",
        "leadMs": 2,
-       "v": "4928d09302"
+       "v": "4928d09302",
+       "opus": "SD-3-1.ogg",
+       "ov": "1df06fa61e"
       },
       {
        "file": "SD-3-2.flac",
        "leadMs": 1,
-       "v": "11d9346c1f"
+       "v": "11d9346c1f",
+       "opus": "SD-3-2.ogg",
+       "ov": "500b6de1d4"
       },
       {
        "file": "SD-3-3.flac",
        "leadMs": 2,
-       "v": "3df748626e"
+       "v": "3df748626e",
+       "opus": "SD-3-3.ogg",
+       "ov": "cb2f11998f"
       }
      ]
     },
@@ -1107,17 +1381,23 @@
       {
        "file": "SD-4-1.flac",
        "leadMs": 2,
-       "v": "d42e610482"
+       "v": "d42e610482",
+       "opus": "SD-4-1.ogg",
+       "ov": "b6823c665d"
       },
       {
        "file": "SD-4-2.flac",
        "leadMs": 1,
-       "v": "78cce3f20a"
+       "v": "78cce3f20a",
+       "opus": "SD-4-2.ogg",
+       "ov": "12f70c7436"
       },
       {
        "file": "SD-4-3.flac",
        "leadMs": 2,
-       "v": "2097308ee7"
+       "v": "2097308ee7",
+       "opus": "SD-4-3.ogg",
+       "ov": "ff4a49b66b"
       }
      ]
     },
@@ -1127,17 +1407,23 @@
       {
        "file": "SD-5-1.flac",
        "leadMs": 1,
-       "v": "490db1afe6"
+       "v": "490db1afe6",
+       "opus": "SD-5-1.ogg",
+       "ov": "0d1e23588b"
       },
       {
        "file": "SD-5-2.flac",
        "leadMs": 1,
-       "v": "1f87c6ed33"
+       "v": "1f87c6ed33",
+       "opus": "SD-5-2.ogg",
+       "ov": "aef42330c5"
       },
       {
        "file": "SD-5-3.flac",
        "leadMs": 2,
-       "v": "5f0588aa8d"
+       "v": "5f0588aa8d",
+       "opus": "SD-5-3.ogg",
+       "ov": "5fba841ceb"
       }
      ]
     }
@@ -1156,17 +1442,23 @@
       {
        "file": "BD-1-1.flac",
        "leadMs": 0,
-       "v": "a53fc2d444"
+       "v": "a53fc2d444",
+       "opus": "BD-1-1.ogg",
+       "ov": "c1ac5c8679"
       },
       {
        "file": "BD-1-2.flac",
        "leadMs": 0,
-       "v": "e63486f17a"
+       "v": "e63486f17a",
+       "opus": "BD-1-2.ogg",
+       "ov": "dcdaf7683c"
       },
       {
        "file": "BD-1-3.flac",
        "leadMs": 0,
-       "v": "c54e8dadd7"
+       "v": "c54e8dadd7",
+       "opus": "BD-1-3.ogg",
+       "ov": "1b8e01a866"
       }
      ]
     },
@@ -1176,17 +1468,23 @@
       {
        "file": "BD-2-1.flac",
        "leadMs": 0,
-       "v": "4d1bc67f49"
+       "v": "4d1bc67f49",
+       "opus": "BD-2-1.ogg",
+       "ov": "eb95ae1883"
       },
       {
        "file": "BD-2-2.flac",
        "leadMs": 0,
-       "v": "594db16b72"
+       "v": "594db16b72",
+       "opus": "BD-2-2.ogg",
+       "ov": "9d43f53cd3"
       },
       {
        "file": "BD-2-3.flac",
        "leadMs": 0,
-       "v": "aa72b005d1"
+       "v": "aa72b005d1",
+       "opus": "BD-2-3.ogg",
+       "ov": "bfef33681b"
       }
      ]
     },
@@ -1196,17 +1494,23 @@
       {
        "file": "BD-3-1.flac",
        "leadMs": 0,
-       "v": "a4e9acd51a"
+       "v": "a4e9acd51a",
+       "opus": "BD-3-1.ogg",
+       "ov": "26b9ea7a41"
       },
       {
        "file": "BD-3-2.flac",
        "leadMs": 0,
-       "v": "843d6d3a93"
+       "v": "843d6d3a93",
+       "opus": "BD-3-2.ogg",
+       "ov": "1fde025fcf"
       },
       {
        "file": "BD-3-3.flac",
        "leadMs": 0,
-       "v": "469dc4e545"
+       "v": "469dc4e545",
+       "opus": "BD-3-3.ogg",
+       "ov": "7aed53075d"
       }
      ]
     },
@@ -1216,17 +1520,23 @@
       {
        "file": "BD-4-1.flac",
        "leadMs": 0,
-       "v": "ccad2165f0"
+       "v": "ccad2165f0",
+       "opus": "BD-4-1.ogg",
+       "ov": "29fad6cb3e"
       },
       {
        "file": "BD-4-2.flac",
        "leadMs": 0,
-       "v": "db27c952c5"
+       "v": "db27c952c5",
+       "opus": "BD-4-2.ogg",
+       "ov": "b761bb91ef"
       },
       {
        "file": "BD-4-3.flac",
        "leadMs": 0,
-       "v": "d9c20ba71b"
+       "v": "d9c20ba71b",
+       "opus": "BD-4-3.ogg",
+       "ov": "f96c7a0885"
       }
      ]
     },
@@ -1236,17 +1546,23 @@
       {
        "file": "BD-5-1.flac",
        "leadMs": 0,
-       "v": "0797bca33f"
+       "v": "0797bca33f",
+       "opus": "BD-5-1.ogg",
+       "ov": "054240d099"
       },
       {
        "file": "BD-5-2.flac",
        "leadMs": 0,
-       "v": "e1d35b5290"
+       "v": "e1d35b5290",
+       "opus": "BD-5-2.ogg",
+       "ov": "2b50ec192a"
       },
       {
        "file": "BD-5-3.flac",
        "leadMs": 0,
-       "v": "1ffbb80193"
+       "v": "1ffbb80193",
+       "opus": "BD-5-3.ogg",
+       "ov": "dde67e2b9e"
       }
      ]
     }

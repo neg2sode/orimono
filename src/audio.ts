@@ -4,7 +4,8 @@
 
 import type { RowTag } from './constants';
 
-interface TakeDef { file: string; leadMs: number; v?: string }
+/** A take: its FLAC (`file`, fingerprint `v`) and its Opus copy (`opus`, `ov`). */
+interface TakeDef { file: string; leadMs: number; v?: string; opus?: string; ov?: string }
 interface LayerDef { loudDb: number; takes: TakeDef[] }
 interface RowDef { tag: RowTag; name: string; gainDb: number; floorMs: number; chokes: RowTag[]; layers: LayerDef[] }
 interface Manifest { rows: RowDef[] }
@@ -166,9 +167,9 @@ export class Engine {
 
   /**
    * Fetch and decode the kit. `first`: the rows the opening fabric uses (a shared link, or the
-   * beat left on the table), loaded before anything else. Resolves once those are in (with
-   * none given, every row but the cymbals), so Play can start; the other rows follow, then the
-   * cymbals (three quarters of the download) one row at a time, each joining in as it arrives.
+   * beat left on the table), loaded before anything else. Resolves once those have one take of
+   * every strength (with none given, every row but the cymbals), so Play can start; the rest
+   * follows, each row joining in as it arrives (see the order below).
    * `complete` resolves when all of it is in, or rejects if any of it failed.
    * Sounds are kept on the device (Cache Storage) after the first visit, keyed by each file's
    * fingerprint, so later visits load from the device instead of the network.
@@ -215,49 +216,70 @@ export class Engine {
       if (!kept) throw err;
       manifest = await kept.json();
     }
-    const urlOf = (t: TakeDef) => `${base}${t.file}${t.v ? `?v=${t.v}` : ''}`;
+    const flacUrl = (t: TakeDef) => `${base}${t.file}${t.v ? `?v=${t.v}` : ''}`;
+    const opusUrl = (t: TakeDef) => `${base}${t.opus}?v=${t.ov}`;
 
     // Decoded on a context of their own: the live output can be replaced (renew) while the
     // sounds are still loading, if the page goes out of sight, and closing it would break
     // every decode still under way. Buffers are not tied to the context that made them.
     const decoder = new OfflineAudioContext(1, 1, this.ctx.sampleRate);
-    const count = (rows: RowDef[]) => rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
-    const total = count(manifest.rows);
+    const fetchDecode = async (url: string) => decoder.decodeAudioData(await (await getKept(url)).arrayBuffer());
+    // Opus (a fifth of the size) where the device can decode it, FLAC where it can't. The first
+    // Opus file asked for settles which: null if it downloaded but wouldn't decode. A download
+    // that fails is a failure either way, not a reason to switch.
+    let probe: { take: TakeDef; buffer: Promise<AudioBuffer | null> } | undefined;
+    let opusWorks = true;
+    const total = manifest.rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
     let done = 0;
     const decode = async (t: TakeDef): Promise<Take> => {
-      const buf = await (await getKept(urlOf(t))).arrayBuffer();
-      const buffer = await decoder.decodeAudioData(buf);
+      let buffer: AudioBuffer | null = null;
+      if (t.opus && opusWorks) {
+        if (!probe) {
+          const ab = getKept(opusUrl(t)).then((r) => r.arrayBuffer());
+          probe = { take: t, buffer: ab.then((x) => decoder.decodeAudioData(x).catch(() => null)) };
+        }
+        const first = await probe.buffer;
+        if (!first) opusWorks = false;
+        else buffer = probe.take === t ? first : await fetchDecode(opusUrl(t)).catch(() => null);
+      }
+      buffer ??= await fetchDecode(flacUrl(t));
       done++;
       onProgress?.({ done, total, playable: this.ready });
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
     };
-    const loadRow = async (def: RowDef) => {
-      const layers = await Promise.all(
-        def.layers.map(async (l) => ({ loudDb: l.loudDb, takes: await Promise.all(l.takes.map(decode)) })),
-      );
-      // A row joins whole (every strength and take), with its fader as set.
-      this.rows.set(def.tag, { def, layers, lastTake: null });
+    // A row joins as soon as it has one take of every strength (strengths differ far more
+    // than takes of one strength do); its other takes are added as they arrive.
+    const joinRow = async (def: RowDef) => {
+      const firsts = await Promise.all(def.layers.map((l) => decode(l.takes[0])));
+      this.rows.set(def.tag, { def, layers: def.layers.map((l, i) => ({ loudDb: l.loudDb, takes: [firsts[i]] })), lastTake: null });
       this.addBus(def.tag);
       this.applyMix();
     };
+    const fillRow = (def: RowDef) => Promise.all(def.layers.flatMap((l, i) => l.takes.slice(1).map(async (t) => {
+      const take = await decode(t);
+      this.rows.get(def.tag)!.layers[i].takes.push(take);
+    })));
 
     const lighter = manifest.rows.filter((r) => !LATER.includes(r.tag));
     const cymbals = LATER.map((tag) => manifest.rows.find((r) => r.tag === tag)).filter((r): r is RowDef => !!r);
     const wanted1 = first.length ? manifest.rows.filter((r) => first.includes(r.tag)) : lighter;
     const rest = lighter.filter((r) => !wanted1.includes(r));
     const restCymbals = cymbals.filter((r) => !wanted1.includes(r));
-    // The rows wanted first all at once; then the other light rows together; then the cymbals
-    // one row at a time, so the open hat (the one most beats use) arrives first rather than all
-    // three sharing the connection to the end.
-    await Promise.all(wanted1.map(loadRow));
+    // In order: one take of each strength of the rows wanted first (then Play can start); their
+    // other takes (they are what's heard now); the other light rows; the cymbals one row at a
+    // time, so the open hat (the one most beats use) arrives first rather than all three sharing
+    // the connection to the end; and last every remaining take.
+    await Promise.all(wanted1.map(joinRow));
     this.ready = true;
     onProgress?.({ done, total, playable: true });
     this.everything = (async () => {
-      await Promise.all(rest.map(loadRow));
-      for (const r of restCymbals) await loadRow(r);
+      await Promise.all(wanted1.map(fillRow));
+      await Promise.all(rest.map(joinRow));
+      for (const r of restCymbals) await joinRow(r);
+      await Promise.all([...rest, ...restCymbals].map(fillRow));
       // Forget kept sounds this kit no longer uses (an older version of a file).
       if (cache) {
-        const wanted = new Set([manifestUrl, ...manifest.rows.flatMap((r) => r.layers.flatMap((l) => l.takes.map(urlOf)))]
+        const wanted = new Set([manifestUrl, ...manifest.rows.flatMap((r) => r.layers.flatMap((l) => l.takes.flatMap((t) => [flacUrl(t), ...(t.opus ? [opusUrl(t)] : [])])))]
           .map((u) => new URL(u, location.href).href));
         for (const req of await cache.keys().catch(() => [] as readonly Request[])) {
           if (!wanted.has(req.url)) void cache.delete(req).catch(() => {});

@@ -11,7 +11,7 @@ For every row picked by ear (design plan §4.2):
   * write public/kit/manifest.json for the app.
 
 Needs sox and ffmpeg on PATH. Run from the app folder:  npm run kit
-(npm run kit -- --stamp only refreshes the file fingerprints in the manifest.)
+(npm run kit -- --stamp only remakes the Opus copies and the fingerprints from the FLACs as they are.)
 """
 import hashlib, json, math, os, re, shutil, subprocess, sys
 
@@ -167,21 +167,40 @@ def main():
     print(f"kit: {total / 1e6:.1f} MB")
 
 
+OPUS_KBPS = 96  # chosen by ear against the FLAC (12 Dec 2026): crash, ride, open hat, snare
+
+
+def fingerprint(name):
+    with open(os.path.join(OUT, name), "rb") as fh:
+        return hashlib.sha1(fh.read()).hexdigest()[:10]
+
+
 def stamp(manifest):
-    """Give every take a short fingerprint of its file ("v"). The app keeps the sounds on the
-    phone after the first visit and asks for file?v=..., so a changed sound is fetched afresh
-    while an unchanged one comes straight from the phone. Writes manifest.json."""
+    """Make each take's Opus copy and give both files a short fingerprint ("v", "ov").
+
+    The app downloads the Opus copy (Ogg Opus, about a fifth of the size; Ogg because WebM
+    Opus decoded 24 samples early in Chrome, while Ogg lands the peak on the very sample the
+    FLAC does) and falls back to the FLAC on a device that can't decode Opus. It keeps the
+    sounds on the device and asks for file?v=..., so a changed sound is fetched afresh while
+    an unchanged one comes straight from the device. Writes manifest.json."""
     for row in manifest["rows"]:
         for layer in row["layers"]:
             for take in layer["takes"]:
-                with open(os.path.join(OUT, take["file"]), "rb") as fh:
-                    take["v"] = hashlib.sha1(fh.read()).hexdigest()[:10]
+                opus = take["file"].rsplit(".", 1)[0] + ".ogg"
+                subprocess.run(
+                    ["ffmpeg", "-v", "error", "-y", "-i", os.path.join(OUT, take["file"]),
+                     "-c:a", "libopus", "-b:a", f"{OPUS_KBPS}k", "-vbr", "on", "-application", "audio",
+                     "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+                     os.path.join(OUT, opus)], check=True)  # bitexact: same file every run, so fingerprints only change with the sound
+                take["v"] = fingerprint(take["file"])
+                take["opus"] = opus
+                take["ov"] = fingerprint(opus)
     with open(os.path.join(OUT, "manifest.json"), "w") as fh:
         json.dump(manifest, fh, indent=1)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--stamp"]:  # only refresh the fingerprints of the kit as it is
+    if sys.argv[1:] == ["--stamp"]:  # only the Opus copies and fingerprints, from the kit as it is
         with open(os.path.join(OUT, "manifest.json")) as fh:
             stamp(json.load(fh))
     else:
