@@ -551,6 +551,16 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; max-width: min(440px, calc(100vw - 32px)); text-align: center;
   background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 18px #0008; }
 
+/* Welcome back: keep the beats in a file (Safari clears a site's storage after 7 days away). */
+#keep-note { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 45; width: min(420px, calc(100vw - 32px));
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 14px; box-shadow: 0 10px 30px #000a;
+  font-size: 14px; line-height: 1.45; transition: opacity 0.2s; }
+#keep-note.leaving { opacity: 0; }
+#keep-note h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--bright); }
+#keep-note p { margin: 0; }
+#keep-note strong { color: var(--bright); font-weight: 600; }
+#keep-note .keep-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
 /* The accent picker (opened from the console with orimonoAccent(); not part of the machine). */
 #picker { position: fixed; right: 16px; bottom: 16px; z-index: 80; width: 292px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 10px 30px #000a; padding: 10px 12px 12px; font-size: 12px; user-select: text; -webkit-user-select: text; }

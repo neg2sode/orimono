@@ -163,7 +163,9 @@ export class Engine {
   }
 
   private ready = false;
-  private everything: Promise<void> = new Promise(() => {});
+  // Settled by load(): there from the start, so it can be waited on before loading begins.
+  private settle!: { resolve: () => void; reject: (err: unknown) => void };
+  private everything = new Promise<void>((resolve, reject) => { this.settle = { resolve, reject }; });
 
   /**
    * Fetch and decode the kit. `first`: the rows the opening fabric uses (a shared link, or the
@@ -269,10 +271,10 @@ export class Engine {
     // other takes (they are what's heard now); the other light rows; the cymbals one row at a
     // time, so the open hat (the one most beats use) arrives first rather than all three sharing
     // the connection to the end; and last every remaining take.
-    await Promise.all(wanted1.map(joinRow));
+    try { await Promise.all(wanted1.map(joinRow)); } catch (err) { this.settle.reject(err); throw err; }
     this.ready = true;
     onProgress?.({ done, total, playable: true });
-    this.everything = (async () => {
+    (async () => {
       await Promise.all(wanted1.map(fillRow));
       await Promise.all(rest.map(joinRow));
       for (const r of restCymbals) await joinRow(r);
@@ -285,7 +287,7 @@ export class Engine {
           if (!wanted.has(req.url)) void cache.delete(req).catch(() => {});
         }
       }
-    })();
+    })().then(this.settle.resolve, this.settle.reject);
     this.everything.catch(() => { /* reported through complete */ });
   }
 
