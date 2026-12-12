@@ -92,7 +92,8 @@ The button at the top right shows where you are and where a press takes you.
 | `src/layout.ts` | Geometry and hit-testing |
 | `src/render.ts` | Canvas drawing: strings, beads, string physics, number strip |
 | `src/main.ts` | Wiring: controls, gestures, keyboard, autosave |
-| `tools/build_kit.py` | Builds `public/kit/` (trimmed FLAC + manifest with file fingerprints) from the source libraries |
+| `tools/build_kit.py` | Builds `public/kit/` (trimmed FLAC, Opus copies, manifest with file fingerprints) from the source libraries |
+| `public/sw.js` | Service worker: opens from the device (offline too), fetches a new version in the background and says when it's ready; the way to switch it off is in its header |
 | `public/icons/` | The icon (the bow on the accent): SVG for tabs, PNGs for older browsers and home screens |
 
 ## Sounds

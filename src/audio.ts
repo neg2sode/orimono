@@ -260,17 +260,19 @@ export class Engine {
       return bytes;
     };
     // The manifest says which sounds are current: always asked for afresh, with the kept copy
-    // used only when the network fails (so a kit that was loaded once loads offline too).
+    // used if that fails once (offline, a kit loaded once loads straight away); with no kept
+    // copy, it's tried a few times like any file.
     const manifestUrl = `${base}manifest.json`;
     let manifest: Manifest;
-    try {
-      const { bytes } = await fetchTrying(manifestUrl, { cache: 'no-cache' });
+    const fresh = async (bytes: ArrayBuffer) => {
       void cache?.put(manifestUrl, new Response(bytes.slice(0), { headers: { 'content-type': 'application/json' } })).catch(() => {});
-      manifest = JSON.parse(new TextDecoder().decode(bytes));
-    } catch (err) {
+      return JSON.parse(new TextDecoder().decode(bytes)) as Manifest;
+    };
+    try {
+      manifest = await fresh((await fetchBytes(manifestUrl, { cache: 'no-cache' })).bytes);
+    } catch {
       const kept = await cache?.match(manifestUrl).catch(() => undefined);
-      if (!kept) throw err;
-      manifest = await kept.json();
+      manifest = kept ? await kept.json() : await fresh((await fetchTrying(manifestUrl, { cache: 'no-cache' })).bytes);
     }
     const flacUrl = (t: TakeDef) => `${base}${t.file}${t.v ? `?v=${t.v}` : ''}`;
     const opusUrl = (t: TakeDef) => `${base}${t.opus}?v=${t.ov}`;

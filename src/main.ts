@@ -1037,6 +1037,31 @@ $('export-wav').onclick = () => void exportWav();
 $('export-midi').onclick = exportMidi;
 $('save-project').onclick = saveProjectFile;
 
+// ---------------------------------------------------------------- offline and updates
+
+// The service worker (public/sw.js) keeps Orimono on the device: it opens instantly and with no
+// connection. A newer version is downloaded in the background; when it's ready, the name gets a
+// dot in the accent and the menu offers Reload (the next opening uses it anyway). Only on the
+// built site: in development every change should show at once.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker;
+  sw.register(`${import.meta.env.BASE_URL}sw.js`).catch((err) => console.warn('No offline copy:', err));
+  sw.addEventListener('message', (e) => { if (e.data?.type === 'update-ready') showUpdate(); });
+  // Ask now (an update found before this page was listening) and whenever Orimono comes back
+  // into view (a tab or home screen app left open for days); the worker asks GitHub at most
+  // every 10 minutes.
+  const check = () => sw.controller?.postMessage({ type: 'check' });
+  void sw.ready.then(check);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}
+function showUpdate() {
+  if (!$('update').hidden) return;
+  $('update').hidden = false;
+  brand.classList.add('update');
+  brand.title = 'A new version of Orimono is ready. Also: save, open, and about the sounds';
+}
+$('update').onclick = () => { if (items.length && !stale) saveNow(); location.reload(); };
+
 /** Open: a broken file, or one from a newer Orimono, is refused and nothing changes. Otherwise it
  * asks, then the project replaces the table, the drawer and the settings. It is written where the
  * browser keeps the project and the page loads again, the same way as any refresh. */

@@ -108,6 +108,12 @@ button.ghost { border-color: transparent; color: var(--dim); }
 #menu[hidden] { display: none; }
 #menu button { text-align: left; border-color: transparent; background: none; padding: 9px 12px; font-size: 14px; }
 #menu button:hover { border-color: var(--border); }
+/* A new version is ready: a dot in the accent on the name, and Reload at the top of the menu. */
+.brand.update::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 4px; vertical-align: 0.55em; border-radius: 50%; background: var(--accent); }
+#update { display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid var(--tag); border-radius: 0; margin-bottom: 4px; }
+#update[hidden] { display: none; }
+#update .update-title { color: var(--bright); }
+#update .update-why { color: var(--dim); font-size: 12px; }
 .brand.on { border-color: var(--secondary); }
 /* A file held over the window: an outline says it can be dropped. */
 body.dropping::after { content: ''; position: fixed; inset: 6px; border: 2px dashed var(--accent); border-radius: 12px; pointer-events: none; z-index: 60; }
