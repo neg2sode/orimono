@@ -12,11 +12,13 @@
      "takes": [
       {
        "file": "CR-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "1497524525"
       },
       {
        "file": "CR-1-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "c616f7a11e"
       }
      ]
     },
@@ -25,11 +27,13 @@
      "takes": [
       {
        "file": "CR-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "722801566d"
       },
       {
        "file": "CR-2-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "6403eef11f"
       }
      ]
     },
@@ -38,11 +42,13 @@
      "takes": [
       {
        "file": "CR-3-1.flac",
-       "leadMs": 5
+       "leadMs": 5,
+       "v": "265873b7db"
       },
       {
        "file": "CR-3-2.flac",
-       "leadMs": 6
+       "leadMs": 6,
+       "v": "c6cbe18bd1"
       }
      ]
     },
@@ -51,11 +57,13 @@
      "takes": [
       {
        "file": "CR-4-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "9561d1ff9a"
       },
       {
        "file": "CR-4-2.flac",
-       "leadMs": 5
+       "leadMs": 5,
+       "v": "a9e97e871b"
       }
      ]
     },
@@ -64,11 +72,13 @@
      "takes": [
       {
        "file": "CR-5-1.flac",
-       "leadMs": 5
+       "leadMs": 5,
+       "v": "359b6cf694"
       },
       {
        "file": "CR-5-2.flac",
-       "leadMs": 5
+       "leadMs": 5,
+       "v": "fb1ab30610"
       }
      ]
     }
@@ -86,15 +96,18 @@
      "takes": [
       {
        "file": "RD-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "642d260289"
       },
       {
        "file": "RD-1-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "acd105aca8"
       },
       {
        "file": "RD-1-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "e854bc7150"
       }
      ]
     },
@@ -103,15 +116,18 @@
      "takes": [
       {
        "file": "RD-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "19e75cb0ec"
       },
       {
        "file": "RD-2-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "efd683a3aa"
       },
       {
        "file": "RD-2-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "accf15b2a8"
       }
      ]
     },
@@ -120,15 +136,18 @@
      "takes": [
       {
        "file": "RD-3-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "a632a45759"
       },
       {
        "file": "RD-3-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "3ebfdd8f5e"
       },
       {
        "file": "RD-3-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "56b4d12c12"
       }
      ]
     },
@@ -137,15 +156,18 @@
      "takes": [
       {
        "file": "RD-4-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "83a5e85354"
       },
       {
        "file": "RD-4-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "dc6963cba3"
       },
       {
        "file": "RD-4-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "645b418d8b"
       }
      ]
     },
@@ -154,15 +176,18 @@
      "takes": [
       {
        "file": "RD-5-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "1daedba560"
       },
       {
        "file": "RD-5-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "5c003b8081"
       },
       {
        "file": "RD-5-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "95cdd454fc"
       }
      ]
     }
@@ -180,11 +205,13 @@
      "takes": [
       {
        "file": "OH-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "45c11b2c01"
       },
       {
        "file": "OH-1-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "e5ea3d81a2"
       }
      ]
     },
@@ -193,15 +220,18 @@
      "takes": [
       {
        "file": "OH-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "8201221958"
       },
       {
        "file": "OH-2-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "d8efba066c"
       },
       {
        "file": "OH-2-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "4a563a2196"
       }
      ]
     },
@@ -210,11 +240,13 @@
      "takes": [
       {
        "file": "OH-3-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "8bad548bb0"
       },
       {
        "file": "OH-3-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "2217f1f8a5"
       }
      ]
     },
@@ -223,15 +255,18 @@
      "takes": [
       {
        "file": "OH-4-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "34d13ee6bd"
       },
       {
        "file": "OH-4-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "46fcdb3d73"
       },
       {
        "file": "OH-4-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "1537d66cf1"
       }
      ]
     },
@@ -240,15 +275,18 @@
      "takes": [
       {
        "file": "OH-5-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "f2c069d832"
       },
       {
        "file": "OH-5-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "22482673b7"
       },
       {
        "file": "OH-5-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "f031537822"
       }
      ]
     }
@@ -268,15 +306,18 @@
      "takes": [
       {
        "file": "CH-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "44b74df410"
       },
       {
        "file": "CH-1-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "0fc3cf2629"
       },
       {
        "file": "CH-1-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "f83f3c0c6f"
       }
      ]
     },
@@ -285,15 +326,18 @@
      "takes": [
       {
        "file": "CH-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "37fee09ae7"
       },
       {
        "file": "CH-2-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "82537a5e34"
       },
       {
        "file": "CH-2-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "2df251a470"
       }
      ]
     },
@@ -302,15 +346,18 @@
      "takes": [
       {
        "file": "CH-3-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "3262c98a3a"
       },
       {
        "file": "CH-3-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "8c9dca87b1"
       },
       {
        "file": "CH-3-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "b25f19c276"
       }
      ]
     },
@@ -319,15 +366,18 @@
      "takes": [
       {
        "file": "CH-4-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "16613828e1"
       },
       {
        "file": "CH-4-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "23de5c602e"
       },
       {
        "file": "CH-4-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "64d86b9ddb"
       }
      ]
     },
@@ -336,15 +386,18 @@
      "takes": [
       {
        "file": "CH-5-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "381ec86558"
       },
       {
        "file": "CH-5-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "18e4c9976c"
       },
       {
        "file": "CH-5-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "6c8a19d26c"
       }
      ]
     }
@@ -364,7 +417,8 @@
      "takes": [
       {
        "file": "PH-1-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "b3e8c1c6c1"
       }
      ]
     },
@@ -373,11 +427,13 @@
      "takes": [
       {
        "file": "PH-2-1.flac",
-       "leadMs": 12
+       "leadMs": 12,
+       "v": "e6cefde17e"
       },
       {
        "file": "PH-2-2.flac",
-       "leadMs": 9
+       "leadMs": 9,
+       "v": "48b8f9a39c"
       }
      ]
     },
@@ -386,7 +442,8 @@
      "takes": [
       {
        "file": "PH-3-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "d9525faadf"
       }
      ]
     },
@@ -395,11 +452,13 @@
      "takes": [
       {
        "file": "PH-4-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "7f8f94e762"
       },
       {
        "file": "PH-4-2.flac",
-       "leadMs": 10
+       "leadMs": 10,
+       "v": "9df0b97ccc"
       }
      ]
     },
@@ -408,11 +467,13 @@
      "takes": [
       {
        "file": "PH-5-1.flac",
-       "leadMs": 9
+       "leadMs": 9,
+       "v": "22de7bbb3c"
       },
       {
        "file": "PH-5-2.flac",
-       "leadMs": 18
+       "leadMs": 18,
+       "v": "b2cc06f4e8"
       }
      ]
     }
@@ -430,59 +491,73 @@
      "takes": [
       {
        "file": "SH-1-1.flac",
-       "leadMs": 32
+       "leadMs": 32,
+       "v": "91248e916c"
       },
       {
        "file": "SH-1-2.flac",
-       "leadMs": 6
+       "leadMs": 6,
+       "v": "72f3ea3a5a"
       },
       {
        "file": "SH-1-3.flac",
-       "leadMs": 8
+       "leadMs": 8,
+       "v": "5a5a17d3fd"
       },
       {
        "file": "SH-1-4.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "b4eb76ed9b"
       },
       {
        "file": "SH-1-5.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "d3c58681d7"
       },
       {
        "file": "SH-1-6.flac",
-       "leadMs": 6
+       "leadMs": 6,
+       "v": "fdcce682a5"
       },
       {
        "file": "SH-1-7.flac",
-       "leadMs": 9
+       "leadMs": 9,
+       "v": "fa0e878b51"
       },
       {
        "file": "SH-1-8.flac",
-       "leadMs": 5
+       "leadMs": 5,
+       "v": "68e813377c"
       },
       {
        "file": "SH-1-9.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "1284824115"
       },
       {
        "file": "SH-1-10.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "cfcb3fd341"
       },
       {
        "file": "SH-1-11.flac",
-       "leadMs": 4
+       "leadMs": 4,
+       "v": "978ae0dc50"
       },
       {
        "file": "SH-1-12.flac",
-       "leadMs": 3
+       "leadMs": 3,
+       "v": "94ff2cc48d"
       },
       {
        "file": "SH-1-13.flac",
-       "leadMs": 15
+       "leadMs": 15,
+       "v": "01f595374c"
       },
       {
        "file": "SH-1-14.flac",
-       "leadMs": 7
+       "leadMs": 7,
+       "v": "e3c26c44ec"
       }
      ]
     }
@@ -500,11 +575,13 @@
      "takes": [
       {
        "file": "TB-1-1.flac",
-       "leadMs": 118
+       "leadMs": 118,
+       "v": "0511d6a468"
       },
       {
        "file": "TB-1-2.flac",
-       "leadMs": 47
+       "leadMs": 47,
+       "v": "904de61196"
       }
      ]
     }
@@ -522,7 +599,8 @@
      "takes": [
       {
        "file": "CB-1-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "e709128863"
       }
      ]
     },
@@ -531,7 +609,8 @@
      "takes": [
       {
        "file": "CB-2-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "4c91058b1f"
       }
      ]
     }
@@ -549,7 +628,8 @@
      "takes": [
       {
        "file": "CL-1-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "d03a06ccad"
       }
      ]
     },
@@ -558,7 +638,8 @@
      "takes": [
       {
        "file": "CL-2-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "52b3f866d9"
       }
      ]
     },
@@ -567,7 +648,8 @@
      "takes": [
       {
        "file": "CL-3-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "8efafd4acf"
       }
      ]
     }
@@ -585,27 +667,33 @@
      "takes": [
       {
        "file": "CP-1-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "3327752042"
       },
       {
        "file": "CP-1-2.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "b726344dcd"
       },
       {
        "file": "CP-1-3.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "17843a7bc6"
       },
       {
        "file": "CP-1-4.flac",
-       "leadMs": 3
+       "leadMs": 3,
+       "v": "b0e8e41db5"
       },
       {
        "file": "CP-1-5.flac",
-       "leadMs": 3
+       "leadMs": 3,
+       "v": "d33d190584"
       },
       {
        "file": "CP-1-6.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "a49665a81d"
       }
      ]
     }
@@ -623,11 +711,13 @@
      "takes": [
       {
        "file": "BG-1-1.flac",
-       "leadMs": 4
+       "leadMs": 4,
+       "v": "1e61c439ec"
       },
       {
        "file": "BG-1-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "66c72a54fc"
       }
      ]
     },
@@ -636,11 +726,13 @@
      "takes": [
       {
        "file": "BG-2-1.flac",
-       "leadMs": 4
+       "leadMs": 4,
+       "v": "4fcde785f7"
       },
       {
        "file": "BG-2-2.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "4c5fc41d8d"
       }
      ]
     },
@@ -649,11 +741,13 @@
      "takes": [
       {
        "file": "BG-3-1.flac",
-       "leadMs": 4
+       "leadMs": 4,
+       "v": "63e811c7e3"
       },
       {
        "file": "BG-3-2.flac",
-       "leadMs": 4
+       "leadMs": 4,
+       "v": "11e4a98b3f"
       }
      ]
     }
@@ -671,11 +765,13 @@
      "takes": [
       {
        "file": "CG-1-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "b8997d7012"
       },
       {
        "file": "CG-1-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "046daaa05c"
       }
      ]
     },
@@ -684,11 +780,13 @@
      "takes": [
       {
        "file": "CG-2-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "595504bb7d"
       },
       {
        "file": "CG-2-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "66b0abd37f"
       }
      ]
     },
@@ -697,11 +795,13 @@
      "takes": [
       {
        "file": "CG-3-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "ed8b1273c7"
       },
       {
        "file": "CG-3-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "d817573137"
       }
      ]
     }
@@ -719,11 +819,13 @@
      "takes": [
       {
        "file": "DB-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "cc88259635"
       },
       {
        "file": "DB-1-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "c02b503c1e"
       }
      ]
     },
@@ -732,11 +834,13 @@
      "takes": [
       {
        "file": "DB-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "4b2bfde0d3"
       },
       {
        "file": "DB-2-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "1e785189c1"
       }
      ]
     }
@@ -754,7 +858,8 @@
      "takes": [
       {
        "file": "HT-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "8a73f7c767"
       }
      ]
     },
@@ -763,11 +868,13 @@
      "takes": [
       {
        "file": "HT-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "37ff2a69d0"
       },
       {
        "file": "HT-2-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "592cd470b8"
       }
      ]
     },
@@ -776,11 +883,13 @@
      "takes": [
       {
        "file": "HT-3-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "983ffaff43"
       },
       {
        "file": "HT-3-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "5b07d017a3"
       }
      ]
     },
@@ -789,11 +898,13 @@
      "takes": [
       {
        "file": "HT-4-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "c7af9c30c2"
       },
       {
        "file": "HT-4-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "3f97795e73"
       }
      ]
     },
@@ -802,11 +913,13 @@
      "takes": [
       {
        "file": "HT-5-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "16402a5e97"
       },
       {
        "file": "HT-5-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "ff07334cfc"
       }
      ]
     }
@@ -824,15 +937,18 @@
      "takes": [
       {
        "file": "FT-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "042a6e5806"
       },
       {
        "file": "FT-1-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "ec592b5b22"
       },
       {
        "file": "FT-1-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "db46a89c8b"
       }
      ]
     },
@@ -841,15 +957,18 @@
      "takes": [
       {
        "file": "FT-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "392867a7de"
       },
       {
        "file": "FT-2-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "e674ca0efe"
       },
       {
        "file": "FT-2-3.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "615e7b0481"
       }
      ]
     },
@@ -858,15 +977,18 @@
      "takes": [
       {
        "file": "FT-3-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "4f838c866f"
       },
       {
        "file": "FT-3-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "6159f8d839"
       },
       {
        "file": "FT-3-3.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "4396e1cb24"
       }
      ]
     },
@@ -875,15 +997,18 @@
      "takes": [
       {
        "file": "FT-4-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "6df4ce9a0e"
       },
       {
        "file": "FT-4-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "f884f08b91"
       },
       {
        "file": "FT-4-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "e850b9b523"
       }
      ]
     },
@@ -892,15 +1017,18 @@
      "takes": [
       {
        "file": "FT-5-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "9439707d2f"
       },
       {
        "file": "FT-5-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "21853d7cbc"
       },
       {
        "file": "FT-5-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "35c42e1176"
       }
      ]
     }
@@ -918,15 +1046,18 @@
      "takes": [
       {
        "file": "SD-1-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "cab8de860d"
       },
       {
        "file": "SD-1-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "b9d7b15436"
       },
       {
        "file": "SD-1-3.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "32e6fb268c"
       }
      ]
     },
@@ -935,15 +1066,18 @@
      "takes": [
       {
        "file": "SD-2-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "b7e7e4d1f0"
       },
       {
        "file": "SD-2-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "b286212afd"
       },
       {
        "file": "SD-2-3.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "d93a9ab16a"
       }
      ]
     },
@@ -952,15 +1086,18 @@
      "takes": [
       {
        "file": "SD-3-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "4928d09302"
       },
       {
        "file": "SD-3-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "11d9346c1f"
       },
       {
        "file": "SD-3-3.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "3df748626e"
       }
      ]
     },
@@ -969,15 +1106,18 @@
      "takes": [
       {
        "file": "SD-4-1.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "d42e610482"
       },
       {
        "file": "SD-4-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "78cce3f20a"
       },
       {
        "file": "SD-4-3.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "2097308ee7"
       }
      ]
     },
@@ -986,15 +1126,18 @@
      "takes": [
       {
        "file": "SD-5-1.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "490db1afe6"
       },
       {
        "file": "SD-5-2.flac",
-       "leadMs": 1
+       "leadMs": 1,
+       "v": "1f87c6ed33"
       },
       {
        "file": "SD-5-3.flac",
-       "leadMs": 2
+       "leadMs": 2,
+       "v": "5f0588aa8d"
       }
      ]
     }
@@ -1012,15 +1155,18 @@
      "takes": [
       {
        "file": "BD-1-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "a53fc2d444"
       },
       {
        "file": "BD-1-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "e63486f17a"
       },
       {
        "file": "BD-1-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "c54e8dadd7"
       }
      ]
     },
@@ -1029,15 +1175,18 @@
      "takes": [
       {
        "file": "BD-2-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "4d1bc67f49"
       },
       {
        "file": "BD-2-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "594db16b72"
       },
       {
        "file": "BD-2-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "aa72b005d1"
       }
      ]
     },
@@ -1046,15 +1195,18 @@
      "takes": [
       {
        "file": "BD-3-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "a4e9acd51a"
       },
       {
        "file": "BD-3-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "843d6d3a93"
       },
       {
        "file": "BD-3-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "469dc4e545"
       }
      ]
     },
@@ -1063,15 +1215,18 @@
      "takes": [
       {
        "file": "BD-4-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "ccad2165f0"
       },
       {
        "file": "BD-4-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "db27c952c5"
       },
       {
        "file": "BD-4-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "d9c20ba71b"
       }
      ]
     },
@@ -1080,15 +1235,18 @@
      "takes": [
       {
        "file": "BD-5-1.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "0797bca33f"
       },
       {
        "file": "BD-5-2.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "e1d35b5290"
       },
       {
        "file": "BD-5-3.flac",
-       "leadMs": 0
+       "leadMs": 0,
+       "v": "1ffbb80193"
       }
      ]
     }

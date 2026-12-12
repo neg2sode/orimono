@@ -11,8 +11,9 @@ For every row picked by ear (design plan §4.2):
   * write public/kit/manifest.json for the app.
 
 Needs sox and ffmpeg on PATH. Run from the app folder:  npm run kit
+(npm run kit -- --stamp only refreshes the file fingerprints in the manifest.)
 """
-import json, math, os, re, shutil, subprocess, sys
+import hashlib, json, math, os, re, shutil, subprocess, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import drums
@@ -162,10 +163,26 @@ def main():
             row["layers"].append(entry)
         manifest["rows"].append(row)
         print(f"{tag:3} {len(row['layers'])} strengths x {max(len(l['takes']) for l in row['layers'])} takes, gain {row['gainDb']:+.1f} dB")
-    with open(os.path.join(OUT, "manifest.json"), "w") as fh:
-        json.dump(manifest, fh, indent=1)
+    stamp(manifest)
     print(f"kit: {total / 1e6:.1f} MB")
 
 
+def stamp(manifest):
+    """Give every take a short fingerprint of its file ("v"). The app keeps the sounds on the
+    phone after the first visit and asks for file?v=..., so a changed sound is fetched afresh
+    while an unchanged one comes straight from the phone. Writes manifest.json."""
+    for row in manifest["rows"]:
+        for layer in row["layers"]:
+            for take in layer["takes"]:
+                with open(os.path.join(OUT, take["file"]), "rb") as fh:
+                    take["v"] = hashlib.sha1(fh.read()).hexdigest()[:10]
+    with open(os.path.join(OUT, "manifest.json"), "w") as fh:
+        json.dump(manifest, fh, indent=1)
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--stamp"]:  # only refresh the fingerprints of the kit as it is
+        with open(os.path.join(OUT, "manifest.json")) as fh:
+            stamp(json.load(fh))
+    else:
+        main()

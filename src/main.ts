@@ -188,26 +188,35 @@ const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 
 
 // ---------------------------------------------------------------- loading
 
+// The rows the opening fabric uses (most often a shared link) load first, and Play can start as
+// soon as they're in; with an empty fabric, every row but the cymbals (a quarter of the
+// download) loads first. The rest follow, each row joining in as it arrives, and the note at
+// the bottom says so until they do.
+const loadFailed = (err: unknown) => {
+  console.error(err);
+  $('loading').remove();
+  showLoadFailure(err);
+};
 engine
-  .load(undefined, (done, total) => ($('loading').textContent = `Loading sounds… ${done}/${total}`))
+  .load(undefined, ({ done, total, playable }) => {
+    $('loading').textContent = playable
+      ? `The rest of the sounds are on their way (${done}/${total}). Each joins in as soon as it arrives.`
+      : `Loading sounds… ${done}/${total}`;
+  }, ROWS.filter((r) => pattern().threads.some((t) => t.lanes[r]?.slots.some(Boolean))))
   .then(() => {
-    $('loading').remove();
     $<HTMLButtonElement>('play').disabled = false;
     $<HTMLButtonElement>('welcome-play').disabled = false;
+    engine.complete.then(() => $('loading').remove(), loadFailed);
   })
-  .catch((err) => {
-    console.error(err);
-    $('loading').remove();
-    showLoadFailure(err);
-  });
+  .catch(loadFailed);
 
 /** The sounds didn't arrive: say so plainly, say why, and offer the reload that fixes it. */
 function showLoadFailure(err: unknown) {
   const offline = !navigator.onLine;
   const box = $('load-failed');
   $('load-failed-why').textContent = offline
-    ? 'Your device seems to be offline. Orimono downloads its drum sounds each time the page opens, so it needs a connection to start.'
-    : 'Orimono downloads its drum sounds each time the page opens, and this time the download didn\u2019t finish. Usually that is a weak or dropped connection, or the page was put away while it was loading.';
+    ? 'Your device seems to be offline. Orimono downloads its drum sounds the first time it opens on a device (and again when they change), so it needs a connection for that.'
+    : 'Orimono downloads its drum sounds the first time it opens on a device (and again when they change), and this time the download didn\u2019t finish. Usually that is a weak or dropped connection, or the page was put away while it was loading.';
   $('load-failed-detail').textContent = `Details: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`
     + (import.meta.env.DEV ? ' (in development: run "npm run kit" if the kit folder is missing)' : '');
   box.hidden = false;
@@ -968,8 +977,11 @@ async function exportWav() {
   if ($<HTMLButtonElement>('play').disabled) return toast('The sounds are still loading.');
   exporting = true;
   const { parts, what, stem } = exportParts();
-  toast(`Recording ${what}…`, 60000);
   try {
+    // A recording needs every sound, cymbals included.
+    if (document.getElementById('loading')) toast('Waiting for the rest of the sounds to arrive, then recording…', 60000);
+    await engine.complete;
+    toast(`Recording ${what}…`, 60000);
     const { hits, seconds } = hitsOf(parts);
     const buf = await engine.render(hits, seconds);
     download(wav([buf.getChannelData(0), buf.getChannelData(1)], buf.sampleRate), `${stem}.wav`);

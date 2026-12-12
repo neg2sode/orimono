@@ -4,7 +4,7 @@
 
 import type { RowTag } from './constants';
 
-interface TakeDef { file: string; leadMs: number }
+interface TakeDef { file: string; leadMs: number; v?: string }
 interface LayerDef { loudDb: number; takes: TakeDef[] }
 interface RowDef { tag: RowTag; name: string; gainDb: number; floorMs: number; chokes: RowTag[]; layers: LayerDef[] }
 interface Manifest { rows: RowDef[] }
@@ -17,6 +17,11 @@ interface Voice { src: AudioBufferSourceNode; gain: GainNode; base: number; at: 
 
 /** A row's fader: level in dB (0 = the kit's own level), mute and solo. */
 export interface RowMix { db: number; mute: boolean; solo: boolean }
+
+/** Where the kit is kept on the device between visits. */
+const KIT_CACHE = 'orimono-kit';
+/** The cymbals, in the order they load after everything else (open hat first: most beats use it). */
+const LATER: RowTag[] = ['OH', 'RD', 'CR'];
 
 const CHOKE_FADE = 0.004; // seconds: short enough to feel instant, long enough not to click
 
@@ -157,13 +162,29 @@ export class Engine {
   }
 
   private ready = false;
+  private everything: Promise<void> = new Promise(() => {});
 
-  async load(base = `${import.meta.env.BASE_URL}kit/`, onProgress?: (done: number, total: number) => void) {
+  /**
+   * Fetch and decode the kit. `first`: the rows the opening fabric uses (a shared link, or the
+   * beat left on the table), loaded before anything else. Resolves once those are in (with
+   * none given, every row but the cymbals), so Play can start; the other rows follow, then the
+   * cymbals (three quarters of the download) one row at a time, each joining in as it arrives.
+   * `complete` resolves when all of it is in, or rejects if any of it failed.
+   * Sounds are kept on the device (Cache Storage) after the first visit, keyed by each file's
+   * fingerprint, so later visits load from the device instead of the network.
+   */
+  async load(
+    base = `${import.meta.env.BASE_URL}kit/`,
+    onProgress?: (p: { done: number; total: number; playable: boolean }) => void,
+    first: RowTag[] = [],
+  ) {
+    let cache: Cache | null = null;
+    try { cache = await caches.open(KIT_CACHE); } catch { /* no Cache Storage (private window, old browser): fetch every time */ }
     // A dropped request on a phone is common; try each file a few times before giving up.
-    const get = async (url: string) => {
+    const fetchTrying = async (url: string, init?: RequestInit) => {
       for (let tries = 0; ; tries++) {
         try {
-          const res = await fetch(url);
+          const res = await fetch(url, init);
           if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
           return res;
         } catch (err) {
@@ -172,35 +193,93 @@ export class Engine {
         }
       }
     };
+    // A sound file: from the device if it's there (its fingerprint is in its address, so a
+    // kept copy is always the right one), otherwise from the network, then kept.
+    const getKept = async (url: string) => {
+      const kept = await cache?.match(url).catch(() => undefined);
+      if (kept) return kept;
+      const res = await fetchTrying(url);
+      void cache?.put(url, res.clone()).catch(() => { /* device full: just not kept */ });
+      return res;
+    };
+    // The manifest says which sounds are current: always asked for afresh, with the kept copy
+    // used only when the network fails (so a kit that was loaded once loads offline too).
+    const manifestUrl = `${base}manifest.json`;
+    let manifest: Manifest;
+    try {
+      const res = await fetchTrying(manifestUrl, { cache: 'no-cache' });
+      void cache?.put(manifestUrl, res.clone()).catch(() => {});
+      manifest = await res.json();
+    } catch (err) {
+      const kept = await cache?.match(manifestUrl).catch(() => undefined);
+      if (!kept) throw err;
+      manifest = await kept.json();
+    }
+    const urlOf = (t: TakeDef) => `${base}${t.file}${t.v ? `?v=${t.v}` : ''}`;
+
     // Decoded on a context of their own: the live output can be replaced (renew) while the
     // sounds are still loading, if the page goes out of sight, and closing it would break
     // every decode still under way. Buffers are not tied to the context that made them.
     const decoder = new OfflineAudioContext(1, 1, this.ctx.sampleRate);
-    const manifest: Manifest = await (await get(`${base}manifest.json`)).json();
-    const total = manifest.rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
+    const count = (rows: RowDef[]) => rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
+    const total = count(manifest.rows);
     let done = 0;
     const decode = async (t: TakeDef): Promise<Take> => {
-      const buf = await (await get(base + t.file)).arrayBuffer();
+      const buf = await (await getKept(urlOf(t))).arrayBuffer();
       const buffer = await decoder.decodeAudioData(buf);
-      onProgress?.(++done, total);
+      done++;
+      onProgress?.({ done, total, playable: this.ready });
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
     };
-    await Promise.all(
-      manifest.rows.map(async (def) => {
-        const layers = await Promise.all(
-          def.layers.map(async (l) => ({ loudDb: l.loudDb, takes: await Promise.all(l.takes.map(decode)) })),
-        );
-        this.rows.set(def.tag, { def, layers, lastTake: null });
-        this.addBus(def.tag);
-      }),
-    );
-    this.applyMix();
+    const loadRow = async (def: RowDef) => {
+      const layers = await Promise.all(
+        def.layers.map(async (l) => ({ loudDb: l.loudDb, takes: await Promise.all(l.takes.map(decode)) })),
+      );
+      // A row joins whole (every strength and take), with its fader as set.
+      this.rows.set(def.tag, { def, layers, lastTake: null });
+      this.addBus(def.tag);
+      this.applyMix();
+    };
+
+    const lighter = manifest.rows.filter((r) => !LATER.includes(r.tag));
+    const cymbals = LATER.map((tag) => manifest.rows.find((r) => r.tag === tag)).filter((r): r is RowDef => !!r);
+    const wanted1 = first.length ? manifest.rows.filter((r) => first.includes(r.tag)) : lighter;
+    const rest = lighter.filter((r) => !wanted1.includes(r));
+    const restCymbals = cymbals.filter((r) => !wanted1.includes(r));
+    // The rows wanted first all at once; then the other light rows together; then the cymbals
+    // one row at a time, so the open hat (the one most beats use) arrives first rather than all
+    // three sharing the connection to the end.
+    await Promise.all(wanted1.map(loadRow));
     this.ready = true;
+    onProgress?.({ done, total, playable: true });
+    this.everything = (async () => {
+      await Promise.all(rest.map(loadRow));
+      for (const r of restCymbals) await loadRow(r);
+      // Forget kept sounds this kit no longer uses (an older version of a file).
+      if (cache) {
+        const wanted = new Set([manifestUrl, ...manifest.rows.flatMap((r) => r.layers.flatMap((l) => l.takes.map(urlOf)))]
+          .map((u) => new URL(u, location.href).href));
+        for (const req of await cache.keys().catch(() => [] as readonly Request[])) {
+          if (!wanted.has(req.url)) void cache.delete(req).catch(() => {});
+        }
+      }
+    })();
+    this.everything.catch(() => { /* reported through complete */ });
   }
 
-  /** Every sound is in (not just the first rows to arrive). */
+  /** Enough sounds are in to play (the opening fabric's rows; others may still be on their way). */
   get loaded() {
     return this.ready;
+  }
+
+  /** Every sound is in. Rejects if any failed to load. */
+  get complete() {
+    return this.everything;
+  }
+
+  /** Whether a row's sounds are in yet. */
+  has(tag: RowTag) {
+    return this.rows.has(tag);
   }
 
   /** Browsers only allow sound after a user gesture. */
