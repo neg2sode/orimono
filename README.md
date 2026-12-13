@@ -49,6 +49,8 @@ Other commands:
 - The first launch shows a short welcome; `orimonoWelcome()` in the browser console shows it again.
 - The interface is neutral grey so that the threads' colours stand out; `orimonoAccent()` in the console opens a
   small picker for trying other accent colours.
+- One red marks only what removes things (Clear, deleting a thread, emptying the bin); trouble is never red: a
+  notice about it is calm grey words, with the accent on what to do.
 - Every notice says what to do, and shows only when something really won't work; `orimonoNotices()` in the console
   opens a panel to see each one (and each of its states) as people do, and `orimonoSound()` reports on the sound.
 
