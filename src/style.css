@@ -138,14 +138,14 @@ button.danger:hover { border-color: var(--warn); color: var(--warn); }
 #actions button.danger:hover { border-color: var(--warn); color: var(--warn); }
 
 /* The messages at the bottom (loading, short notes, welcome back): one look. */
-#loading, #toast, #keep-note {
+#loading, #toast, #sound-note, .notice-card {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: var(--raised); border: 1px solid var(--raised-edge); box-shadow: var(--raised-shadow);
 }
 /* Short notes are trimmed to the letters' own height (cap height to baseline), so the space
    above and below the words is what the padding says; Space Grotesk's tall ascent otherwise
    leaves more room above than below. Browsers without text-box keep the even line box. */
-#loading, #toast { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
+#loading, #toast, #sound-note { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
 #loading { z-index: 60; color: var(--secondary); }
 #loading[hidden] { display: none; }
 /* The sounds failed to load: above everything (the welcome too), since nothing can play until a reload. */
@@ -448,8 +448,8 @@ body:not(.at-table) #bin-wrap, body.bin-away #bin-wrap { transform: translateX(c
 @keyframes bin-ask { from { opacity: 0; transform: translateX(8px); } }
 @media (prefers-reduced-motion: reduce) { #bin, #bin-wrap, #bin-scraps canvas { transition: none !important; } #bin-sure { animation: none !important; } #bin.no, #bin.gulp { animation: none; } }
 
-#sound-note { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 20; background: var(--panel); color: var(--warn);
-  border: 1px solid var(--warn); border-radius: 8px; padding: 8px 14px; font-size: 13px; }
+/* The sound is held back while Play is on: the message look, with the warning colour's edge. */
+#sound-note { z-index: 57; color: var(--text); border-color: var(--warn); }
 
 /* The welcome: shown once, over the machine, with Play in the middle. Pressed, the button flies
    to its place in the toolbar (which waits, out of sight, until it lands). */
@@ -567,14 +567,14 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 
 #toast { z-index: 57; max-width: min(440px, calc(100vw - 32px)); color: var(--text); }
 
-/* Welcome back: keep the beats in a file (some browsers clear a site's storage after 7 days away). */
-#keep-note { z-index: 58; width: min(420px, calc(100vw - 32px)); color: var(--text); border-radius: 12px; padding: 16px 18px 14px;
+/* Cards at the bottom with words and buttons: welcome back, can't save here, a newer Orimono needed. */
+.notice-card { z-index: 58; width: min(420px, calc(100vw - 32px)); color: var(--text); border-radius: 12px; padding: 16px 18px 14px;
   font-size: 14px; line-height: 1.45; transition: opacity 0.2s; }
-#keep-note.leaving { opacity: 0; }
-#keep-note h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--bright); }
-#keep-note p { margin: 0; }
-#keep-note strong { color: var(--bright); font-weight: 600; }
-#keep-note .keep-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.notice-card.leaving { opacity: 0; }
+.notice-card h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--bright); }
+.notice-card p { margin: 0; }
+.notice-card strong { color: var(--bright); font-weight: 600; }
+.notice-card .notice-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 
 /* The accent picker (opened from the console with orimonoAccent(); not part of the machine). */
 #picker { position: fixed; right: 16px; bottom: 16px; z-index: 80; width: 292px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;

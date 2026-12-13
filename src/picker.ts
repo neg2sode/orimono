@@ -3,6 +3,7 @@
 
 import { PALETTE, UI } from './constants';
 import { oklab } from './colour';
+import { store } from './storage';
 
 const KEY = 'orimono.accent';
 const DEFAULT = '#875946';
@@ -25,13 +26,13 @@ export function setAccent(hex: string, keep = true) {
   if (!valid(hex)) return;
   UI.play = hex;
   document.documentElement.style.setProperty('--accent', hex);
-  if (keep) { if (hex.toUpperCase() === DEFAULT) localStorage.removeItem(KEY); else localStorage.setItem(KEY, hex); }
+  if (keep) { if (hex.toUpperCase() === DEFAULT) store.removeItem(KEY); else store.setItem(KEY, hex); }
   onChange();
 }
 /** An accent being tried stays through reloads (in this browser only) until it is reset. */
 export function restoreAccent(changed: () => void) {
   onChange = changed;
-  const kept = localStorage.getItem(KEY);
+  const kept = store.getItem(KEY);
   if (kept && valid(kept)) setAccent(kept, false);
 }
 

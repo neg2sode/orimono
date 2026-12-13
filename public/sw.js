@@ -52,11 +52,18 @@ self.addEventListener('fetch', (e) => {
 });
 
 self.addEventListener('message', (e) => {
+  // check: is a newer page waiting, or (at most every 10 minutes, or at once when forced, as for a
+  // link from a newer Orimono) is there one to fetch?
   if (e.data?.type !== 'check') return;
   e.waitUntil((async () => {
     const cache = await caches.open(SHELL);
     if (await cache.match(NEXT)) e.source?.postMessage({ type: 'update-ready' });
-    else if (Date.now() - lastCheck > CHECK_EVERY) await lookForNewer(cache);
+    else if (e.data.force || Date.now() - lastCheck > CHECK_EVERY) {
+      const found = await lookForNewer(cache);
+      // Asked on purpose (a link from a newer Orimono): say how it went, so the page never waits
+      // for something that won't come.
+      if (e.data.force && found !== 'ready') e.source?.postMessage({ type: found === 'same' ? 'up-to-date' : 'not-reached' });
+    }
   })().catch(() => {}));
 });
 
@@ -81,19 +88,21 @@ async function openPage(e) {
   return pageResponse(html);
 }
 
-/** Ask for the newest page; if it isn't the one in use, keep it and what it needs as next. */
+/** Ask for the newest page; if it isn't the one in use, keep it and what it needs as next.
+ *  Says how it went: 'same' (this is the newest), 'ready', or 'offline' / 'incomplete'. */
 async function lookForNewer(cache) {
   lastCheck = Date.now();
   const html = await fetchPage();
-  if (html === null) return; // offline
+  if (html === null) return 'offline';
   const current = await cache.match(PAGE);
-  if (current && (await current.text()) === html) { await cache.delete(NEXT); return; }
-  if (!current) { await keepFiles(cache, html); await cache.put(PAGE, pageResponse(html)); return; }
+  if (current && (await current.text()) === html) { await cache.delete(NEXT); return 'same'; }
+  if (!current) { await keepFiles(cache, html); await cache.put(PAGE, pageResponse(html)); return 'same'; }
   const waiting = await cache.match(NEXT);
-  if (waiting && (await waiting.text()) === html) return; // already waiting, already said
-  if (!(await keepFiles(cache, html))) return; // not all of it arrived: try again next time
+  if (waiting && (await waiting.text()) === html) return 'ready'; // already waiting, already said
+  if (!(await keepFiles(cache, html))) return 'incomplete'; // not all of it arrived: try again next time
   await cache.put(NEXT, pageResponse(html));
   for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ type: 'update-ready' });
+  return 'ready';
 }
 
 async function fetchPage() {

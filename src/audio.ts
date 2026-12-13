@@ -19,6 +19,11 @@ interface Voice { src: AudioBufferSourceNode; gain: GainNode; base: number; at: 
 /** A row's fader: level in dB (0 = the kit's own level), mute and solo. */
 export interface RowMix { db: number; mute: boolean; solo: boolean }
 
+/** The browser downloaded a sound but can't decode it, in any format Orimono has. */
+export class CantPlayError extends Error {
+  constructor(file: string) { super(`${file}: this browser can't decode it`); this.name = 'CantPlayError'; }
+}
+
 /** Where the kit is kept on the device between visits. */
 const KIT_CACHE = 'orimono-kit';
 /** The cymbals, in the order they load after everything else (open hat first: most beats use it). */
@@ -78,8 +83,12 @@ export class Engine {
     } catch { /* not supported: the silent switch decides */ }
   }
 
+  /** Called whenever the sound output starts, is held back, or is taken by another app. */
+  onState: (() => void) | null = null;
+
   private build() {
     this._ctx = new AudioContext({ latencyHint: 'interactive' });
+    this._ctx.addEventListener('statechange', () => this.onState?.());
     this.graph();
   }
 
@@ -342,7 +351,12 @@ export class Engine {
       let buffer: AudioBuffer | null = null;
       // One Opus file that won't decode (damaged on the way, say) falls back to its FLAC.
       if (t.opus && await opusWorks) buffer = await fetchDecode(opusUrl(t), t.opus).catch(() => null);
-      buffer ??= await fetchDecode(flacUrl(t), t.file);
+      buffer ??= await fetchDecode(flacUrl(t), t.file).catch((err) => {
+        // Downloaded but undecodable even as FLAC: this browser can't play the sounds at all,
+        // and no reload will change that.
+        if (err instanceof DOMException && err.name === 'EncodingError') throw new CantPlayError(t.file);
+        throw err;
+      });
       done++;
       onProgress?.({ done, total, playable: this.ready, kept });
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
