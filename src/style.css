@@ -12,6 +12,11 @@
   --tag: #3a3a3a;
   --accent: #875946; /* dark, so the threads stay what stands out; words on it are the text grey */
   --warn: #e1707c;
+  /* Messages float above everything, a step lighter than the panels, with an edge and a shadow,
+     so they never melt into a panel of the same grey behind them. */
+  --raised: #2e2e2e;
+  --raised-edge: #4a4a4a;
+  --raised-shadow: 0 8px 28px #000000b3, 0 1px 3px #00000080;
   font-family: 'Space Grotesk', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -132,11 +137,17 @@ button.danger:hover { border-color: var(--warn); color: var(--warn); }
 #actions button, #actions .hint { white-space: nowrap; flex: none; }
 #actions button.danger:hover { border-color: var(--warn); color: var(--warn); }
 
-#loading {
-  z-index: 60; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-  background: var(--panel); color: var(--secondary); padding: 8px 14px; border-radius: 6px; font-size: 13px;
-  width: max-content; max-width: calc(100vw - 32px); text-align: center;
+/* The messages at the bottom (loading, short notes, welcome back): one look. */
+#loading, #toast, #keep-note {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px);
+  background: var(--raised); border: 1px solid var(--raised-edge); box-shadow: var(--raised-shadow);
 }
+/* Short notes are trimmed to the letters' own height (cap height to baseline), so the space
+   above and below the words is what the padding says; Space Grotesk's tall ascent otherwise
+   leaves more room above than below. Browsers without text-box keep the even line box. */
+#loading, #toast { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
+#loading { z-index: 60; color: var(--secondary); }
+#loading[hidden] { display: none; }
 /* The sounds failed to load: above everything (the welcome too), since nothing can play until a reload. */
 #load-failed { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: #191919d9; }
 #load-failed[hidden] { display: none; }
@@ -554,12 +565,10 @@ body #welcome-play.nudge { animation: nudge 0.6s; }
 /* On the table a touch can swipe the toolbar down to pull the drawer out, and up to push it back. */
 body.at-table #panel, .drawer-lip { touch-action: none; }
 
-#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; max-width: min(440px, calc(100vw - 32px)); text-align: center;
-  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 6px 18px #0008; }
+#toast { z-index: 57; max-width: min(440px, calc(100vw - 32px)); color: var(--text); }
 
 /* Welcome back: keep the beats in a file (some browsers clear a site's storage after 7 days away). */
-#keep-note { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 45; width: min(420px, calc(100vw - 32px));
-  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px 14px; box-shadow: 0 10px 30px #000a;
+#keep-note { z-index: 58; width: min(420px, calc(100vw - 32px)); color: var(--text); border-radius: 12px; padding: 16px 18px 14px;
   font-size: 14px; line-height: 1.45; transition: opacity 0.2s; }
 #keep-note.leaving { opacity: 0; }
 #keep-note h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--bright); }

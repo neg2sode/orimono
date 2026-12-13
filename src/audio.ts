@@ -191,7 +191,8 @@ export class Engine {
    */
   async load(
     base = `${import.meta.env.BASE_URL}kit/`,
-    onProgress?: (p: { done: number; total: number; playable: boolean }) => void,
+    /** `kept`: every sound is on the device, so there's nothing to wait for or say. */
+    onProgress?: (p: { done: number; total: number; playable: boolean; kept: boolean }) => void,
     first: RowTag[] = [],
     /** The same kit elsewhere (a mirror pinned to this build's files), for downloads that are slow. */
     mirror = __KIT_MIRROR__,
@@ -237,8 +238,9 @@ export class Engine {
     // file from the mirror as well: whichever arrives first is used and the other is dropped.
     // Requests to one site share one connection, so a second request to GitHub would stall
     // along with the first; the mirror is a separate route. Once the mirror has won twice in a
-    // row, both are asked at once, until GitHub wins again.
-    let mirrorStreak = 0;
+    // row, both are asked at once, until GitHub has won twice in a row (so a patchy GitHub that
+    // wins now and then doesn't keep bringing back the 3 s wait).
+    let mirrorStreak = 0, githubStreak = 0, both = false;
     const fetchEither = (url: string, mirror?: string) => new Promise<{ bytes: ArrayBuffer; type: string; via: string }>((resolve, reject) => {
       const sources = [url];
       const ctls: AbortController[] = [];
@@ -251,7 +253,8 @@ export class Engine {
           settled = true;
           window.clearTimeout(timer);
           for (const c of ctls) if (c !== ctl) c.abort();
-          mirrorStreak = u === url ? 0 : mirrorStreak + 1;
+          if (u === url) { githubStreak++; mirrorStreak = 0; if (githubStreak >= 2) both = false; }
+          else { mirrorStreak++; githubStreak = 0; if (mirrorStreak >= 2) both = true; }
           resolve({ ...r, via: u === url ? 'github' : 'mirror' });
         }, (err) => {
           if (settled) return;
@@ -261,7 +264,7 @@ export class Engine {
         });
       };
       const hedge = () => { if (!mirror || sources.length > 1) return; sources.push(mirror); go(mirror); };
-      const timer = mirror ? window.setTimeout(hedge, mirrorStreak >= 2 ? 0 : HEDGE_MS) : 0;
+      const timer = mirror ? window.setTimeout(hedge, both ? 0 : HEDGE_MS) : 0;
       go(url);
     });
     // A dropped or stalled request on a phone is common; try each file a few times.
@@ -296,20 +299,23 @@ export class Engine {
       void cache?.put(url, new Response(bytes.slice(0), { headers: { 'content-type': type } })).catch(() => { /* device full: just not kept */ });
       return bytes;
     };
-    // The manifest says which sounds are current: always asked for afresh, with the kept copy
-    // used if that fails once (offline, a kit loaded once loads straight away); with no kept
-    // copy, it's tried a few times like any file.
+    // The manifest says which sounds to load. A kept one is used straight away, so a device
+    // with everything kept never waits on the network (on a bad connection that could be
+    // seconds); the newest is fetched behind it and kept, so a changed kit arrives on the next
+    // opening, like a new version of the app. With none kept, it's fetched like any file.
     const manifestUrl = `${base}manifest.json`;
     let manifest: Manifest;
-    const fresh = async (bytes: ArrayBuffer) => {
+    const fresh = (bytes: ArrayBuffer) => {
       void cache?.put(manifestUrl, new Response(bytes.slice(0), { headers: { 'content-type': 'application/json' } })).catch(() => {});
       return JSON.parse(new TextDecoder().decode(bytes)) as Manifest;
     };
-    try {
-      manifest = await fresh((await fetchBytes(manifestUrl, { cache: 'no-cache' })).bytes);
-    } catch {
-      const kept = await cache?.match(manifestUrl).catch(() => undefined);
-      manifest = kept ? await kept.json() : await fresh((await fetchTrying(manifestUrl, { cache: 'no-cache' })).bytes);
+    const keptManifest = await cache?.match(manifestUrl).catch(() => undefined);
+    const keptJson = keptManifest ? await keptManifest.json().catch(() => null) as Manifest | null : null;
+    if (keptJson) {
+      manifest = keptJson;
+      void fetchTrying(manifestUrl, { cache: 'no-cache' }).then((r) => fresh(r.bytes)).catch(() => { /* offline: the kept one stays */ });
+    } else {
+      manifest = fresh((await fetchTrying(manifestUrl, { cache: 'no-cache' })).bytes);
     }
     const flacUrl = (t: TakeDef) => `${base}${t.file}${t.v ? `?v=${t.v}` : ''}`;
     const opusUrl = (t: TakeDef) => `${base}${t.opus}?v=${t.ov}`;
@@ -326,13 +332,19 @@ export class Engine {
       : Promise.resolve(false);
     const total = manifest.rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
     let done = 0;
+    // Is every sound already on the device (in the format this device will use)?
+    const keptUrls = new Set((await cache?.keys().catch(() => [] as readonly Request[]) ?? []).map((r) => r.url));
+    const useOpus = await opusWorks;
+    const kept = !!cache && manifest.rows.every((r) => r.layers.every((l) => l.takes.every((t) =>
+      keptUrls.has(new URL(t.opus && useOpus ? opusUrl(t) : flacUrl(t), location.href).href))));
+    onProgress?.({ done, total, playable: false, kept });
     const decode = async (t: TakeDef): Promise<Take> => {
       let buffer: AudioBuffer | null = null;
       // One Opus file that won't decode (damaged on the way, say) falls back to its FLAC.
       if (t.opus && await opusWorks) buffer = await fetchDecode(opusUrl(t), t.opus).catch(() => null);
       buffer ??= await fetchDecode(flacUrl(t), t.file);
       done++;
-      onProgress?.({ done, total, playable: this.ready });
+      onProgress?.({ done, total, playable: this.ready, kept });
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
     };
     // A row joins as soon as it has one take of every strength (strengths differ far more
@@ -359,7 +371,7 @@ export class Engine {
     // the connection to the end; and last every remaining take.
     try { await Promise.all(wanted1.map(joinRow)); } catch (err) { this.settle.reject(err); throw err; }
     this.ready = true;
-    onProgress?.({ done, total, playable: true });
+    onProgress?.({ done, total, playable: true, kept });
     (async () => {
       await Promise.all(wanted1.map(fillRow));
       await Promise.all(rest.map(joinRow));

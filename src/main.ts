@@ -198,19 +198,26 @@ const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 
 // the bottom says so until they do.
 const loadFailed = (err: unknown) => {
   console.error(err);
-  $('loading').remove();
+  window.clearTimeout(noteLater);
+  loadingNote.remove();
   showLoadFailure(err);
 };
+// With every sound already on the device nothing is said: they're in within a second. The
+// note shows only when sounds come over the network (or the sound list itself is slow to come).
+const loadingNote = $('loading');
+const noteLater = window.setTimeout(() => { loadingNote.hidden = false; }, 800);
 engine
-  .load(undefined, ({ done, total, playable }) => {
-    $('loading').textContent = playable
+  .load(undefined, ({ done, total, playable, kept }) => {
+    window.clearTimeout(noteLater);
+    loadingNote.hidden = kept;
+    loadingNote.textContent = playable
       ? `The rest of the sounds are on their way (${done}/${total}). Each joins in as soon as it arrives.`
       : `Loading sounds… ${done}/${total}`;
   }, ROWS.filter((r) => pattern().threads.some((t) => t.lanes[r]?.slots.some(Boolean))))
   .then(() => {
     $<HTMLButtonElement>('play').disabled = false;
     $<HTMLButtonElement>('welcome-play').disabled = false;
-    engine.complete.then(() => $('loading').remove(), loadFailed);
+    engine.complete.then(() => { window.clearTimeout(noteLater); loadingNote.remove(); }, loadFailed);
   })
   .catch(loadFailed);
 
