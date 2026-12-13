@@ -589,7 +589,7 @@ export class Renderer {
       if (hovered) {
         // "+" above, "–" below, as two separate buttons.
         const top = h.kind === 'add';
-        ctx.fillStyle = top ? UI.text : UI.warn;
+        ctx.fillStyle = top ? UI.text : UI.remove;
         ctx.globalAlpha = 0.16;
         roundRect(ctx, x - pillW / 2, top ? L.numTop + 2 : L.numTop + L.numH / 2 + 2, pillW, pillH, 5);
         ctx.fill();
@@ -597,7 +597,7 @@ export class Renderer {
         ctx.font = `600 14px ${FONT}`;
         ctx.fillStyle = top ? UI.text : UI.dim;
         if (!s.full) ctx.fillText('+', x, L.numTop + L.numH * 0.25);
-        ctx.fillStyle = top ? UI.dim : UI.warn;
+        ctx.fillStyle = top ? UI.dim : UI.remove;
         ctx.fillText('–', x, L.numTop + L.numH * 0.75);
         tooltip(ctx, x + pillW / 2 + 4, L.numTop - 4, top ? 'add a thread' : 'delete this thread');
         continue;

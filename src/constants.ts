@@ -22,7 +22,8 @@ export const SHELF_ORDER = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
 export const REST_BIRTHS = 3;
 
 // The interface is neutral grey, so the colours of fibres, threads and fabrics are the only
-// colours that stand out. One accent (`play`) marks actions; `warn` marks what removes things.
+// colours that stand out. One accent (`play`) marks actions; `remove` marks what removes things
+// (never trouble: a notice about trouble is calm grey words, with the accent on what to do).
 // The same values are in style.css.
 export const UI = {
   bg: '#191919',
@@ -34,7 +35,7 @@ export const UI = {
   bright: '#E8E8E8', // used sparingly: where you are, and what is picked or selected
   tag: '#3A3A3A',
   play: '#875946', // dark, so the threads stay what stands out
-  warn: '#E1707C',
+  remove: '#E1707C',
 };
 
 /** Rows top to bottom (§4.2). Must match public/kit/manifest.json. */
