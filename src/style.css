@@ -138,15 +138,15 @@ button.danger:hover { border-color: var(--warn); color: var(--warn); }
 #actions button.danger:hover { border-color: var(--warn); color: var(--warn); }
 
 /* The messages at the bottom (loading, short notes, welcome back): one look. */
-#loading, #toast, #sound-note, .notice-card {
+#loading, #loading-preview, #toast, #sound-note, .notice-card {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: var(--raised); border: 1px solid var(--raised-edge); box-shadow: var(--raised-shadow);
 }
 /* Short notes are trimmed to the letters' own height (cap height to baseline), so the space
    above and below the words is what the padding says; Space Grotesk's tall ascent otherwise
    leaves more room above than below. Browsers without text-box keep the even line box. */
-#loading, #toast, #sound-note { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
-#loading { z-index: 60; color: var(--secondary); }
+#loading, #loading-preview, #toast, #sound-note { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
+#loading, #loading-preview { z-index: 60; color: var(--secondary); }
 #loading[hidden] { display: none; }
 /* The sounds failed to load: above everything (the welcome too), since nothing can play until a reload. */
 #load-failed { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: #191919d9; }
@@ -575,6 +575,24 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 .notice-card p { margin: 0; }
 .notice-card strong { color: var(--bright); font-weight: 600; }
 .notice-card .notice-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+
+/* The notice preview (orimonoNotices() in the console; not part of the machine). */
+#notice-preview { position: fixed; right: 12px; top: 110px; z-index: 90; width: 220px; max-height: calc(100vh - 220px); overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px #000a; padding: 8px 10px 10px; font-size: 12px; }
+#notice-preview .np-items { display: flex; flex-direction: column; gap: 2px; }
+#notice-preview .np-group { color: var(--dim); margin: 8px 0 2px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+#notice-preview .np-items button { text-align: left; padding: 5px 8px; font-size: 12px; border-color: transparent; background: none; }
+#notice-preview .np-items button:hover { border-color: var(--border); }
+#notice-preview .np-bar { display: none; align-items: center; gap: 4px; }
+#notice-preview .np-bar button { padding: 4px 9px; font-size: 14px; }
+#notice-preview .np-bar .np-list { font-size: 12px; }
+#notice-preview .np-bar .np-close { border: none; }
+#notice-preview .np-name { flex: 1; min-width: 0; text-align: center; color: var(--bright); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Picked: a small bar at the top (at the bottom while the menu is shown), so the notice is in view. */
+#notice-preview.stepping { width: min(380px, calc(100vw - 24px)); padding: 6px; overflow: visible; }
+#notice-preview.stepping .picker-head, #notice-preview.stepping .np-items { display: none; }
+#notice-preview.stepping .np-bar { display: flex; }
+#notice-preview.stepping.low { top: auto; bottom: 12px; }
 
 /* The accent picker (opened from the console with orimonoAccent(); not part of the machine). */
 #picker { position: fixed; right: 16px; bottom: 16px; z-index: 80; width: 292px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;

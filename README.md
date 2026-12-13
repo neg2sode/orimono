@@ -49,6 +49,8 @@ Other commands:
 - The first launch shows a short welcome; `orimonoWelcome()` in the browser console shows it again.
 - The interface is neutral grey so that the threads' colours stand out; `orimonoAccent()` in the console opens a
   small picker for trying other accent colours.
+- Every notice says what to do, and shows only when something really won't work; `orimonoNotices()` in the console
+  opens a panel to see each one (and each of its states) as people do, and `orimonoSound()` reports on the sound.
 
 ### Three levels: fibres, threads, fabrics
 
@@ -91,6 +93,8 @@ The button at the top right shows where you are and where a press takes you.
 | `src/scheduler.ts` | Lookahead scheduler on the audio clock |
 | `src/layout.ts` | Geometry and hit-testing |
 | `src/render.ts` | Canvas drawing: strings, beads, string physics, number strip |
+| `src/notices.ts` | The words of every notice, shared by the app and `orimonoNotices()` |
+| `src/storage.ts` | Saving to the browser, working on from memory when it's blocked or full |
 | `src/main.ts` | Wiring: controls, gestures, keyboard, autosave |
 | `tools/build_kit.py` | Builds `public/kit/` (trimmed FLAC, Opus copies, manifest with file fingerprints) from the source libraries |
 | `public/sw.js` | Service worker: opens from the device (offline too), fetches a new version in the background and says when it's ready; the way to switch it off is in its header |

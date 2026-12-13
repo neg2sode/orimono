@@ -21,6 +21,7 @@ import { Renderer, type ViewState } from './render';
 import { burst } from './confetti';
 import { Scheduler } from './scheduler';
 import { store, storageProblem, whenStorageFails } from './storage';
+import { NOTICE, type LinkOrFile, type NewerState } from './notices';
 
 const STORE_KEY = 'orimono.pattern.v1';
 const OLD_STORE_KEY = 'rubber-grid.pattern.v1'; // name before 6 Nov 2026
@@ -129,7 +130,7 @@ if (location.hash.length > 1) {
   const blank = (p: Pattern) => p.threads.length === 16 && Object.keys(p.groups).length === 4 && p.threads.every((t) => !Object.keys(t.lanes).length);
   const twin = got && got !== 'newer' ? items.findIndex((it) => packFabric(it.history.current, bpmOf(it)) === packFabric(got.pattern, got.bpm)) : -1;
   if (got === 'newer') { linkFromNewer = true; keepLink = true; }
-  else if (!got) arrivalNote = "This link couldn't be opened: part of it is missing, which happens when a link is cut short as it's copied. Copy the whole link again, or ask for it again.";
+  else if (!got) arrivalNote = NOTICE.linkDamaged;
   else if (twin >= 0) {
     cur = twin;
     arrivalNote = `This beat is already on your table (fabric ${twin + 1}), so it wasn't added again. Here it is.`;
@@ -141,7 +142,7 @@ if (location.hash.length > 1) {
     items.push(makeItem(got.pattern, got.bpm === projectBpm ? null : got.bpm)); // another tempo: it keeps its own
     cur = items.length - 1;
   } else {
-    arrivalNote = `The table is full (${MAX_FABRICS} fabrics), so the linked beat wasn't added. Throw some fabrics in the bin or put them in the drawer, then refresh the page and it comes in.`;
+    arrivalNote = NOTICE.linkTableFull;
     keepLink = true;
   }
   if (!keepLink) window.history.replaceState(null, '', location.pathname + location.search); // a refresh must not add it again
@@ -217,8 +218,8 @@ engine
     window.clearTimeout(noteLater);
     loadingNote.hidden = kept;
     loadingNote.textContent = playable
-      ? `The rest of the sounds are on their way (${done}/${total}). Each joins in as soon as it arrives.`
-      : `Loading sounds… ${done}/${total}`;
+      ? NOTICE.loadingRest(done, total)
+      : NOTICE.loading(done, total);
   }, ROWS.filter((r) => pattern().threads.some((t) => t.lanes[r]?.slots.some(Boolean))))
   .then(() => {
     $<HTMLButtonElement>('play').disabled = false;
@@ -230,30 +231,27 @@ engine
 /** The sounds didn't arrive: say so plainly, say why, and offer the reload that fixes it. */
 function showLoadFailure(err: unknown) {
   const offline = !navigator.onLine;
-  const box = $('load-failed');
-  // The browser can't decode the sounds at all: reloading can never help, so don't offer it.
-  if (err instanceof Error && err.name === 'CantPlayError') {
-    $('load-failed-title').textContent = 'Sorry, this browser can\u2019t play Orimono\u2019s sounds';
-    $('load-failed-why').textContent = 'The sounds arrived, but this browser can\u2019t play them, and reloading won\u2019t change that.';
-    $('load-failed-safe').innerHTML = 'Your beats are safe. <strong>Please open Orimono in an up-to-date browser</strong> (Safari, Chrome, Firefox or Edge).';
-    $('load-failed-reload').hidden = true;
-    $('load-failed-detail').textContent = `Details: ${err.message}`;
-    box.hidden = false;
-    document.body.classList.add('load-failed');
-    return;
-  }
-  $('load-failed-why').textContent = offline
-    ? 'Your device seems to be offline. Orimono downloads its drum sounds the first time it opens on a device (and again when they change), so it needs a connection for that.'
-    : 'Orimono downloads its drum sounds the first time it opens on a device (and again when they change), and this time the download didn\u2019t finish. Usually that is a weak or dropped connection, or the page was put away while it was loading.';
-  $('load-failed-detail').textContent = `Details: ${err instanceof Error ? `${err.name}: ${err.message}` : String(err)}`
-    + (import.meta.env.DEV ? ' (in development: run "npm run kit" if the kit folder is missing)' : '');
-  box.hidden = false;
-  document.body.classList.add("load-failed"); // no welcome confetti over an apology
+  // The browser can't decode the sounds at all: reloading can never help, so it isn't offered.
+  const cantPlay = err instanceof Error && err.name === 'CantPlayError';
+  fillLoadFailure(cantPlay ? NOTICE.loadFailed.cantPlay : NOTICE.loadFailed.download(offline),
+    `Details: ${err instanceof Error ? (cantPlay ? err.message : `${err.name}: ${err.message}`) : String(err)}`
+    + (import.meta.env.DEV && !cantPlay ? ' (in development: run "npm run kit" if the kit folder is missing)' : ''));
+  $('load-failed').hidden = false;
+  document.body.classList.add('load-failed'); // no welcome confetti over an apology
+  if (cantPlay) return;
   const reload = () => { if (items.length && !stale) saveNow(); location.reload(); };
   $('load-failed-reload').addEventListener('click', reload);
   $('load-failed-reload').focus();
   // Back online: try again straight away.
   if (offline) window.addEventListener('online', reload, { once: true });
+}
+/** The apology card's words, and whether it offers Reload. */
+function fillLoadFailure(w: { title: string; why: string; safe: string; reload: boolean }, detail: string) {
+  $('load-failed-title').textContent = w.title;
+  $('load-failed-why').textContent = w.why;
+  $('load-failed-safe').innerHTML = w.safe;
+  $('load-failed-reload').hidden = !w.reload;
+  $('load-failed-detail').textContent = detail;
 }
 
 // ---------------------------------------------------------------- panel
@@ -473,11 +471,7 @@ function soundNote(kind: 'held' | 'stuck' | 'taken') {
     document.body.append(note);
   }
   soundNoteKind = kind;
-  note.textContent = {
-    held: 'Orimono is playing, but the browser is holding the sound back. Tap or click anywhere to let it through.',
-    stuck: 'The sound still won\u2019t start. Press Stop, then Play, to start it afresh.',
-    taken: 'Another app took over the sound (a call, an alarm, Siri, or other audio), so Orimono stopped. Press Play when it has finished.',
-  }[kind];
+  note.textContent = NOTICE.sound[kind];
 }
 function clearSoundNote() {
   document.getElementById('sound-note')?.remove();
@@ -895,13 +889,8 @@ function noticeCard(id: string, title: string, words: string,
 
 // When Orimono can't keep anything (storage blocked, or the device full), the beats would be
 // lost when the page closes, whatever anyone does here: say so once, and offer the file.
-const STORAGE_WORDS = {
-  blocked: 'This browser isn\u2019t letting Orimono keep anything (a private window, or a setting that blocks website data), so your beats will be gone when this page closes.',
-  full: 'This device\u2019s storage for websites is full, so Orimono couldn\u2019t save your latest changes, and they\u2019ll be gone when this page closes.',
-};
-function storageNotice(p: keyof typeof STORAGE_WORDS, when?: Promise<unknown>) {
-  noticeCard('save-note', 'Orimono can\u2019t save here',
-    `${STORAGE_WORDS[p]} To keep them, save the project as a file: it opens again with <strong>Open project</strong> behind the name.`,
+function storageNotice(p: 'blocked' | 'full', when?: Promise<unknown>) {
+  noticeCard('save-note', NOTICE.storage.title, NOTICE.storage.words(p),
     [{ id: 'save-note-save', label: 'Save project', primary: true, act: saveProjectFile }, { label: 'OK' }], when);
 }
 if (storageProblem()) storageNotice(storageProblem()!, engine.complete);
@@ -911,36 +900,33 @@ whenStorageFails((p) => storageNotice(p));
 // alone may bring this same version back (it's kept on the device). So the newer one is fetched
 // at once, and Reload is offered when it's ready; the link stays in the address, so the beat
 // opens after the Reload.
-function needNewer(what: 'link' | 'project') {
+function needNewer(what: LinkOrFile) {
   const viaWorker = import.meta.env.PROD && !!navigator.serviceWorker?.controller;
-  const card = noticeCard('newer-note', 'A newer Orimono is needed',
-    `This ${what === 'link' ? 'link' : 'project'} was made by a newer version of Orimono. ${viaWorker ? 'It\u2019s being fetched now (this needs a connection); when it\u2019s ready, press Reload' : 'Press Reload to get it'}${what === 'link' ? ', and the beat opens.' : ', then open the file again.'}`,
-    [{ id: 'newer-reload', label: viaWorker ? 'Getting it\u2026' : 'Reload', primary: true, act: () => { if (items.length && !stale) saveNow(); location.reload(); } }, { label: 'Not now' }]);
+  const card = newerCard(what, viaWorker ? 'fetching' : 'plain');
   if (viaWorker && card) {
-    const b = card.querySelector<HTMLButtonElement>('#newer-reload')!, p = card.querySelector('p')!;
-    b.disabled = true;
     newerWaiting = (how) => {
-      b.disabled = false;
-      b.textContent = 'Reload';
-      // The newest Orimono there is can't read it either: it isn't from a newer one after all,
-      // most likely a damaged link. Reloading wouldn't help; say what will.
-      if (how === 'up-to-date') {
-        p.textContent = what === 'link'
-          ? 'This link looks as if a newer Orimono made it, but this is already the newest one, so the link is probably damaged. Copy the whole link again, or ask for it again.'
-          : 'This file looks as if a newer Orimono saved it, but this is already the newest one, so the file is probably damaged. Try another copy of it.';
-        b.textContent = 'OK';
-        b.onclick = () => card.remove();
-        if (what === 'link') window.history.replaceState(null, '', location.pathname + location.search);
-      } else if (how === 'ready') {
-        p.textContent = `This ${what} was made by a newer version of Orimono, and it\u2019s ready now. Press Reload${what === 'link' ? ', and the beat opens.' : ', then open the file again.'}`;
-      } else if (how === 'not-reached') {
-        p.textContent = `This ${what} was made by a newer version of Orimono, and it couldn\u2019t be fetched just now (no connection?). Press Reload when you\u2019re online${what === 'link' ? ', and the beat opens.' : ', then open the file again.'}`;
-      }
+      newerCard(what, how, card);
+      // The newest there is can't read it either, so it isn't from a newer one after all: the
+      // link stays no longer in the address (a refresh shouldn't bring this back).
+      if (how === 'up-to-date' && what === 'link') window.history.replaceState(null, '', location.pathname + location.search);
     };
     navigator.serviceWorker.controller!.postMessage({ type: 'check', force: true });
   }
 }
-let newerWaiting: ((how: 'ready' | 'up-to-date' | 'not-reached') => void) | null = null;
+/** The "newer Orimono" card in one of its states (made, or `card` brought up to date). */
+function newerCard(what: LinkOrFile, how: NewerState, card?: HTMLElement | null, preview = false) {
+  const reload = () => { if (items.length && !stale) saveNow(); location.reload(); };
+  card ??= noticeCard('newer-note', NOTICE.newer.title, NOTICE.newer.words(what, how),
+    [{ id: 'newer-reload', label: 'Reload', primary: true, act: reload }, { label: 'Not now' }]);
+  if (!card) return null;
+  card.querySelector('p')!.textContent = NOTICE.newer.words(what, how);
+  const b = card.querySelector<HTMLButtonElement>('#newer-reload')!;
+  b.disabled = how === 'fetching';
+  b.textContent = how === 'fetching' ? 'Getting it\u2026' : how === 'up-to-date' ? 'OK' : 'Reload';
+  b.onclick = () => { if (how !== 'up-to-date' && !preview) reload(); card!.remove(); };
+  return card;
+}
+let newerWaiting: ((how: NewerState) => void) | null = null;
 if (linkFromNewer) needNewer('link');
 
 // Some browsers (Safari, and every browser on iPhone and iPad) clear what a website stores
@@ -956,8 +942,7 @@ const LAST_VISIT_KEY = 'orimono.lastVisit';
   try { prev = Number(store.getItem(LAST_VISIT_KEY)) || 0; store.setItem(LAST_VISIT_KEY, String(Date.now())); } catch { /* storage blocked */ }
   const hasBeats = items.some((it) => it.history.current.threads.some((t) => Object.keys(t.lanes).length)) || shelf.fabrics.length > 0;
   if (prev && Date.now() - prev >= 5 * DAY && hasBeats && !welcoming && !arrivalNote) {
-    noticeCard('keep-note', 'Welcome back',
-      'Some browsers, Safari among them, clear what a website keeps when it isn\u2019t opened for 7 days, and that would include the beats here. To keep them for sure, save the project as a file: it opens again with <strong>Open project</strong> behind the name.',
+    noticeCard('keep-note', NOTICE.keep.title, NOTICE.keep.words,
       [{ id: 'keep-save', label: 'Save project', primary: true, act: saveProjectFile }, { id: 'keep-later', label: 'Not now' }],
       // Once the sounds are in (about a second when they're kept), so it never sits under the
       // loading note; not over an apology for sounds that didn't load.
@@ -1146,7 +1131,7 @@ async function exportWav() {
   const { parts, what, stem } = exportParts();
   try {
     // A recording needs every sound, cymbals included: it waits for them.
-    if (!engine.loaded || document.getElementById('loading')?.hidden === false) toast('Waiting for the rest of the sounds to arrive, then recording\u2026', 60000);
+    if (!engine.loaded || document.getElementById('loading')?.hidden === false) toast(NOTICE.recordingWaits, 60000);
     await engine.complete;
     toast(`Recording ${what}…`, 60000);
     const { hits, seconds } = hitsOf(parts);
@@ -1155,8 +1140,8 @@ async function exportWav() {
     toast(`Saved ${what} as WAV (${seconds.toFixed(2)} s, one time round).`, 4000);
   } catch (err) {
     console.error(err);
-    if (document.body.classList.contains('load-failed')) toast('The sounds didn\u2019t load, so nothing could be recorded. Reload the page (the message above explains), then export again.', 8000);
-    else toast(`The recording couldn\u2019t be made (${err instanceof Error ? err.name : 'error'}). Please try again${tableOpen && items.length > 1 ? '; if it keeps failing, record one fabric instead of the whole table, which needs less memory' : ', or reload the page and try once more'}.`, 8000);
+    if (document.body.classList.contains('load-failed')) toast(NOTICE.recordingNoSounds, 8000);
+    else toast(NOTICE.recordingFailed(err instanceof Error ? err.name : 'error', tableOpen && items.length > 1), 8000);
   } finally {
     exporting = false;
   }
@@ -1192,7 +1177,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   void sw.ready.then(check);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
 }
+let updateReady = false;
 function showUpdate() {
+  updateReady = true;
   newerWaiting?.('ready');
   if (!$('update').hidden) return;
   $('update').hidden = false;
@@ -1211,7 +1198,7 @@ async function openProjectFile(file: File) {
   try { text = await file.text(); } catch { /* unreadable: refused below */ }
   const got = readFile(text);
   if (got === 'newer') return needNewer('project');
-  if (!got) return toast(`This file couldn\u2019t be opened: it isn\u2019t an Orimono project, or part of it is missing. Choose a file saved with Save project (its name ends in ${FILE_EXT}).`, 8000);
+  if (!got) return toast(NOTICE.fileUnreadable, 8000);
   if (!(await ask('Open this project? It replaces the table and drawer here.', 'Open'))) return;
   if (scheduler.playing) togglePlay();
   stale = true; // nothing may save over it now, not even leaving the page
@@ -3275,8 +3262,124 @@ requestAnimationFrame(frame);
 
 // Development-only handle for automated checks; not present in production builds.
 if (import.meta.env.DEV) Object.assign(window, { __rg: { engine, scheduler, view, get history() { return history; }, get items() { return items; }, get layout() { return layout; }, idle: () => { lastInput = -1e9; } } });
+// ---------------------------------------------------------------- notice preview
+
+// orimonoNotices() in the browser console opens a small panel listing every notice and each of
+// its states; pressing one shows it exactly as people see it (same words, from notices.ts, and
+// same look), one at a time. Its buttons only close it: nothing is saved, reloaded or fetched.
+// Not part of the machine. (neg2sode, 14 Dec 2026)
+function openNoticePreview() {
+  if (document.getElementById('notice-preview')) return;
+  let shown: (() => void) | null = null;
+  const clear = () => { shown?.(); shown = null; };
+  const card = (id: string, title: string, words: string, buttons: string[]) => {
+    const c = noticeCard(id, title, words, buttons.map((label, i) => ({ label, primary: i === 0 })));
+    return () => c?.remove();
+  };
+  const short = (text: string) => { toast(text, 3600000); return () => document.getElementById('toast')?.remove(); };
+  // Its own copy of the loading note, never the real one (which goes when loading finishes).
+  const loadingNote = (text: string) => {
+    const el = Object.assign(document.createElement('div'), { id: 'loading-preview', textContent: text });
+    document.body.append(el);
+    return () => el.remove();
+  };
+  const apology = (w: { title: string; why: string; safe: string; reload: boolean }) => {
+    if (document.body.classList.contains('load-failed')) return () => {}; // a real one is up
+    fillLoadFailure(w, 'Details: (a preview from orimonoNotices())');
+    $('load-failed').hidden = false;
+    return () => { $('load-failed').hidden = true; };
+  };
+  const newer = (what: LinkOrFile, how: NewerState) => {
+    const c = newerCard(what, how, undefined, true);
+    return () => c?.remove();
+  };
+  const groups: [string, [string, () => () => void][]][] = [
+    ['Loading', [
+      ['Loading sounds', () => loadingNote(NOTICE.loading(23, 158))],
+      ['The rest on their way', () => loadingNote(NOTICE.loadingRest(61, 158))],
+    ]],
+    ['Sound while playing', [
+      ['Held back', () => { soundNote('held'); return clearSoundNote; }],
+      ['Still won\u2019t start', () => { soundNote('stuck'); return clearSoundNote; }],
+      ['Another app took it', () => { soundNote('taken'); return clearSoundNote; }],
+    ]],
+    ['Short notes', [
+      ['Damaged link', () => short(NOTICE.linkDamaged)],
+      ['Table full (link)', () => short(NOTICE.linkTableFull)],
+      ['Unreadable file', () => short(NOTICE.fileUnreadable)],
+      ['Recording waits', () => short(NOTICE.recordingWaits)],
+      ['Recording: no sounds', () => short(NOTICE.recordingNoSounds)],
+      ['Recording failed', () => short(NOTICE.recordingFailed('RangeError', true))],
+    ]],
+    ['Cards', [
+      ['Welcome back', () => card('keep-note', NOTICE.keep.title, NOTICE.keep.words, ['Save project', 'Not now'])],
+      ['Can\u2019t save: blocked', () => card('save-note', NOTICE.storage.title, NOTICE.storage.words('blocked'), ['Save project', 'OK'])],
+      ['Can\u2019t save: full', () => card('save-note', NOTICE.storage.title, NOTICE.storage.words('full'), ['Save project', 'OK'])],
+      ['Newer: fetching', () => newer('link', 'fetching')],
+      ['Newer: ready', () => newer('link', 'ready')],
+      ['Newer: offline', () => newer('link', 'not-reached')],
+      ['Newer: damaged link', () => newer('link', 'up-to-date')],
+      ['Newer: no offline copy', () => newer('link', 'plain')],
+      ['Newer: project file', () => newer('project', 'ready')],
+    ]],
+    ['Sounds didn\u2019t load', [
+      ['Download failed', () => apology(NOTICE.loadFailed.download(false))],
+      ['Offline', () => apology(NOTICE.loadFailed.download(true))],
+      ['Can\u2019t play them', () => apology(NOTICE.loadFailed.cantPlay)],
+    ]],
+    ['New version', [
+      ['Dot and menu', () => {
+        brand.classList.add('update');
+        $('update').hidden = false;
+        if (menu.hidden) brand.click();
+        return () => { closeMenu(); if (!updateReady) { brand.classList.remove('update'); $('update').hidden = true; } };
+      }],
+    ]],
+  ];
+  // A list to pick from; once one is picked the panel shrinks to a bar (‹ name › · list · ✕),
+  // so it doesn't cover the notice, and ‹ › step through them all.
+  const all = groups.flatMap(([, entries]) => entries);
+  const panel = document.createElement('div');
+  panel.id = 'notice-preview';
+  panel.innerHTML = '<div class="picker-head"><span>Notices</span><button class="np-close" aria-label="Close">\u2715</button></div>'
+    + '<div class="np-bar"><button class="np-prev" aria-label="Previous">\u2039</button><span class="np-name"></span><button class="np-next" aria-label="Next">\u203a</button>'
+    + '<button class="np-list">List</button><button class="np-close" aria-label="Close">\u2715</button></div><div class="np-items"></div>';
+  const list = panel.querySelector('.np-items')!;
+  let at = -1;
+  const pick = (i: number) => {
+    clear();
+    at = (i + all.length) % all.length;
+    const [label, show] = all[at];
+    panel.querySelector('.np-name')!.textContent = `${label} (${at + 1}/${all.length})`;
+    panel.classList.add('stepping');
+    panel.classList.toggle('low', label === 'Dot and menu'); // the menu needs the top
+    shown = show();
+  };
+  for (const [title, entries] of groups) {
+    const h = document.createElement('div');
+    h.className = 'np-group';
+    h.textContent = title;
+    list.append(h);
+    for (const [label] of entries) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.onclick = () => pick(all.findIndex(([l]) => l === label));
+      list.append(b);
+    }
+  }
+  panel.querySelector<HTMLButtonElement>('.np-prev')!.onclick = () => pick(at - 1);
+  panel.querySelector<HTMLButtonElement>('.np-next')!.onclick = () => pick(at + 1);
+  panel.querySelector<HTMLButtonElement>('.np-list')!.onclick = () => { clear(); panel.classList.remove('stepping', 'low'); };
+  for (const c of panel.querySelectorAll<HTMLButtonElement>('.np-close')) c.onclick = () => { clear(); panel.remove(); };
+  // Presses on the panel stay on the panel (they'd otherwise wake the sound, close menus…).
+  for (const t of ['pointerdown', 'keydown', 'click'] as const) panel.addEventListener(t, (e) => e.stopPropagation());
+  document.body.append(panel);
+}
+
 // For tracking down sound trouble: type orimonoSound() in the browser console.
 Object.assign(window, {
+  // To check every notice's words and look: orimonoNotices() opens a panel to show each one.
+  orimonoNotices: () => { openNoticePreview(); return 'Pick a notice in the panel to see it as people do.'; },
   // To see the first launch again (the bloom and the welcome): type orimonoWelcome() in the console.
   // For trying accent colours: orimonoAccent() opens a small picker; orimonoAccent('#8bc0bc') sets one directly.
   orimonoAccent: (hex?: string) => { if (hex) setAccent(hex); else openPicker(); },
