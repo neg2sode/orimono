@@ -684,3 +684,34 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
   #turn small { color: var(--secondary); font-size: 13px; }
 }
 body.load-failed #confetti { display: none; }
+
+/* The first-time guide (16 Dec 2026): someone hidden behind a speech cloud. The cloud floats in
+   the upper right, out of the way of the bottom-left corner the camera pushes in on. Its edge
+   (drawn in guide.ts) breathes; it bobs gently; its words pop out one by one. It never takes a
+   press: everything under it still works. */
+#cloud { position: fixed; z-index: 45; top: 18vh; right: max(16px, 6vw); width: min(300px, calc(100vw - 32px)); pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-end; }
+#cloud[hidden] { display: none; }
+/* Each sentence its own bubble, a little over the one before, to one side or the other. */
+.bubble { position: relative; margin-right: var(--side, 0); max-width: calc(100% - 18px); animation: cloud-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.bubble + .bubble { margin-top: -6px; }
+.bubble.earlier .cloud-words { color: var(--dim); transition: color 0.4s; }
+/* When the figure's notes are in the top half, the cloud floats in the lower part instead. */
+#cloud.low { top: auto; bottom: 22vh; }
+.bubble.leaving { animation: cloud-out 0.6s ease-in both; }
+.bubble.dropped { position: absolute; right: var(--side, 0); margin: 0; }
+.bubble-float { position: relative; }
+.cloud-shape { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 8px 20px #000000a6) drop-shadow(0 1px 2px #00000080); }
+.cloud-shape path { fill: var(--raised); stroke: var(--raised-edge); stroke-width: 1; stroke-linejoin: round; }
+.cloud-words { position: relative; margin: 0; padding: 12px 22px; font-size: 15px; line-height: 1.4; color: var(--text); text-align: center; text-wrap: balance; }
+.cloud-words .w { display: inline-block; opacity: 0; transform: scale(0.4) translateY(4px); }
+.cloud-words .w.in { animation: word-pop 0.26s cubic-bezier(0.3, 1.6, 0.5, 1) forwards; }
+@keyframes word-pop { to { opacity: 1; transform: none; } }
+/* It puffs in from a little smaller, and floats up and away when it goes. */
+@keyframes cloud-in { from { opacity: 0; transform: scale(0.6) translateY(10px); } }
+@keyframes cloud-out { to { opacity: 0; transform: translateY(-22px) scale(0.94); } }
+@media (prefers-reduced-motion: reduce) {
+  .bubble, .bubble.leaving { animation: none; }
+  .cloud-words .w, .cloud-words .w.in { animation: none; opacity: 1; transform: none; }
+}
+

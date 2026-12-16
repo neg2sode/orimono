@@ -427,8 +427,9 @@ export class Engine {
    * Play one hit on a row at audio time `when` with velocity v (0–1).
    * A preview (tapping a cell) plays straight away and stays out of the choke bookkeeping,
    * so it never cancels a hit the scheduler has already booked.
+   * rate: played faster (higher) or slower (lower); the guide's cloud pitches its word sounds.
    */
-  play(tag: RowTag, v: number, when = this.ctx.currentTime, preview = false) {
+  play(tag: RowTag, v: number, when = this.ctx.currentTime, preview = false, rate = 1) {
     const row = this.rows.get(tag);
     if (!row) return;
 
@@ -453,6 +454,7 @@ export class Engine {
 
     const src = this.ctx.createBufferSource();
     src.buffer = take.buffer;
+    if (rate !== 1) src.playbackRate.value = rate;
     const gain = this.ctx.createGain();
     const base = dbToGain(row.def.gainDb + trimDb);
     gain.gain.setValueAtTime(base, startAt);

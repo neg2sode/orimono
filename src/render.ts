@@ -22,6 +22,10 @@ export interface ViewState {
   glow: number;
   /** The area Random filled on that press (null = everything): only notes inside it glow. */
   glowRect: Rect | null;
+  /** The first-time guide's notes: each ringed like Random's glow, the ring swelling in as the
+   *  note pops (at: performance.now()), held while the guide is there, fading from `marksGone`. */
+  marks?: { threadId: number; row: string; at: number }[];
+  marksGone?: number;
   /** Thread level: the zoomed region under the pointer (a press goes inside it). */
   hoverRegion?: Rect | null;
   /** The end "+" that was just pressed: pressed again in the same place, it adds a cell. */
@@ -43,6 +47,8 @@ export class Renderer {
   private alpha = new Map<number, number>(); // fade-in for new strings
   private wobble = new Map<string, Wobble>(); // by thread id, or "thread:row:slot" for a fibre
   private last = performance.now();
+  /** Drawn this much finer than the screen's pixels: while the guide's camera magnifies the grid. */
+  sharp = 1;
 
   /** frozen: no motion at all (for small still pictures of a fabric). */
   constructor(private canvas: HTMLCanvasElement, private frozen = false) {
@@ -225,7 +231,7 @@ export class Renderer {
 
   draw(p: Pattern, L: Layout, s: ViewState) {
     const { ctx, canvas } = this;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = (window.devicePixelRatio || 1) * this.sharp;
     if (canvas.width !== Math.round(L.width * dpr) || canvas.height !== Math.round(L.height * dpr)) {
       canvas.width = Math.round(L.width * dpr);
       canvas.height = Math.round(L.height * dpr);
@@ -419,6 +425,18 @@ export class Renderer {
               ctx.strokeStyle = UI.bg;
               ctx.lineWidth = 1;
               ctx.stroke();
+            }
+            const mark = k === 0 && s.marks?.find((m) => m.threadId === t.id && m.row === row);
+            if (mark) {
+              const age = nowMs - mark.at, inU = Math.min(1, age / 380);
+              const fade = s.marksGone ? Math.max(0, 1 - (nowMs - s.marksGone) / 900) : 1;
+              ctx.globalAlpha = a * Math.min(1, age / 120) * fade;
+              ctx.strokeStyle = UI.text;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(x, y, r + 3 + 9 * (1 - inU) * (1 - inU), 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.globalAlpha = a;
             }
             if (hit.mine && glow > 0 && inGlow) {
               ctx.globalAlpha = a * glow;

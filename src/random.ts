@@ -340,6 +340,15 @@ export function randomFillStyled(p: Pattern, area: Rect | null, rng: Rng = Math.
 }
 
 /**
+ * One style's whole idea for the pattern, as if it were empty, keyed "thread:row". The
+ * first-time guide picks a few notes from it to add to someone's beat.
+ */
+export function sketch(p: Pattern, si: number, rng: Rng = Math.random): Map<string, number> {
+  const t: Tools = { chance: (x) => rng() < x, pick: (xs) => xs[Math.floor(rng() * xs.length)], prefer: (pool) => pool };
+  return compose(p, STYLES[si], t, rng);
+}
+
+/**
  * Random on fibres. The groups stay the groups, and the fibres become the cells: a group of
  * 4 threads at ×3 is treated as a group of 12, so a style's "start, middle, end" still follow
  * the user's structure, only finer (steady hats become triplets, a fill becomes a roll).

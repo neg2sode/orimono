@@ -16,10 +16,11 @@ import {
 import { packFabric, unpackFabric } from './link';
 import { hitsOf, midi, wav, type Part } from './export';
 import { MAX_FABRICS, FILE_EXT, fileName, projectData, projectFile, readFile, readProject, type Project, type Stored } from './project';
-import { STYLES, randomFillStyled } from './random';
+import { STYLES, randomFillStyled, sketch } from './random';
 import { Renderer, type ViewState } from './render';
 import { burst } from './confetti';
 import { Scheduler } from './scheduler';
+import { Camera, Cloud } from './guide';
 import { store, storageProblem, whenStorageFails } from './storage';
 import { NOTICE, type LinkOrFile, type NewerState } from './notices';
 
@@ -81,7 +82,8 @@ window.addEventListener('pagehide', () => { if (items.length) saveNow(); }); // 
 // ask the person with a pop-up, and it doesn't clear on its own anyway, so it isn't asked.
 if (!/Firefox\//.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => {});
 let nextItemId = 1;
-const makeItem = (p: Pattern, bpm: number | null = null): Item => ({ id: nextItemId++, bpm, history: new History(p, () => { save(); updatePanel(); }) });
+let lastEditAt = performance.now(); // the last change to any fabric's notes or threads (for the fabric hint)
+const makeItem = (p: Pattern, bpm: number | null = null): Item => ({ id: nextItemId++, bpm, history: new History(p, () => { save(); updatePanel(); lastEditAt = performance.now(); }) });
 const bpmOf = (it: Item | undefined) => it?.bpm ?? projectBpm;
 let savedMix: Partial<Record<RowTag, RowMix>> | null = null;
 
@@ -367,6 +369,7 @@ function togglePlay() {
   markPlaying();
   watchSound();
   if (fromWelcome) closeWelcome(true);
+  if (fromWelcome && scheduler.playing) armGuide();
 }
 
 /** Put the welcome away. After Play, its button flies to the toolbar's Play button (now "Stop"). */
@@ -543,6 +546,8 @@ function stopSwells() {
 }
 scheduler.onLoop = (time) => {
   swellStop(time);
+  guideRound(time);
+  hintRound(time);
   if (!tableOpen || items.length < 2) return;
   const i = items.findIndex((it) => it.id === playId);
   playId = items[(i + 1) % items.length].id;
@@ -587,6 +592,7 @@ function stepHistory(back: boolean) {
   replay($(back ? 'undo' : 'redo'), 'nudged');
   clearSelection();
   updateLevel();
+  guideHeard('took');
 }
 
 /** Anything picked: a box of cells, rows, groups, or a number (on touch). */
@@ -669,6 +675,7 @@ randomBtn.onclick = (e) => {
   rollRandom();
   const { pattern: next, style } = randomFillStyled(pattern(), area, Math.random, order);
   history.apply(next);
+  guideHeard('random');
   if (style < 0) return;
   lastStyle = style;
   view.glow = performance.now(); // your own notes glow briefly: Random kept them
@@ -1498,6 +1505,7 @@ function doClearRect() {
   // At thread level everything in the area goes, and emptied regions become plain cells again.
   const area = selRect() ?? { t0: 0, t1: pattern().threads.length - 1, r0: 0, r1: ROWS.length - 1 };
   history.apply(zoomRect(clearRect(pattern(), area), area, 1));
+  guideHeard('cleared');
 }
 function doCopy() {
   const r = selRect();
@@ -2838,7 +2846,8 @@ let lastPreview = 0;
 
 function point(e: PointerEvent) {
   const r = canvas.getBoundingClientRect();
-  return { x: e.clientX - r.left, y: e.clientY - r.top };
+  const k = canvas.offsetWidth / r.width || 1; // while the guide's camera magnifies the screen
+  return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k };
 }
 
 function preview(row: RowTag, v: number) {
@@ -2856,8 +2865,10 @@ function paint(ti: number, ri: number, slot: number, mode: 'fill' | 'erase') {
   if (mode === 'fill' && !has) {
     history.apply(setHit(pattern(), ti, row, { v: DEFAULT_VELOCITY, mine: true }, slot));
     preview(row, DEFAULT_VELOCITY);
+    drew(true);
   } else if (mode === 'erase' && has) {
     history.apply(setHit(pattern(), ti, row, null, slot));
+    drew(false);
   }
 }
 
@@ -3171,7 +3182,13 @@ function frame() {
   tick();
   requestAnimationFrame(frame);
 }
+/** How a string swings when a note on `row` sounds, for threads `cell` seconds long. */
+function swingOf(row: RowTag, cell: number) {
+  const cells = SWING_CELLS[row] ?? 0.7;
+  return { cells, tau: Math.min(0.35, (cells * cell) / 2.5), freq: Math.max(3, Math.min(16, 1.2 / (cells * cell))) };
+}
 function tick() {
+  guideWatch();
   if (tableOpen && !tableBusy) { moveShuttle(); return; } // the grid is out of sight
   const real = pattern();
   const nowMs = performance.now(), dt = Math.min(100, nowMs - lastFrame);
@@ -3196,10 +3213,7 @@ function tick() {
     if (f.start) view.playheadId = f.threadId;
     // A note sets its string swinging: the thread's string for a note on the beat, and the
     // fibre's own fine string for a note between the beats.
-    const swing = (row: RowTag) => {
-      const cells = SWING_CELLS[row] ?? 0.7;
-      return { cells, tau: Math.min(0.35, (cells * cell) / 2.5), freq: Math.max(3, Math.min(16, 1.2 / (cells * cell))) };
-    };
+    const swing = (row: RowTag) => swingOf(row, cell);
     for (const h of f.hits) {
       if (h.slot === 0) continue;
       const w = swing(h.row);
@@ -3241,27 +3255,437 @@ function tick() {
   renderer.draw(p, layout, { ...view, rect: selRect(), quiet, endX: endAnchor?.x, full: !roomForCell() });
 }
 
-// The idle shimmer: before the table has ever been visited, after a long while with no press,
-// key or scroll, the dim fabric half of the zoom button warms once to the accent and fades back,
-// a quiet "there is more out here". Once per visit; playing on counts as idle (it's listening).
-const IDLE_MS = 40_000;
-let lastInput = performance.now(), shimmered = false;
-for (const t of ['pointerdown', 'keydown', 'wheel'] as const) window.addEventListener(t, () => (lastInput = performance.now()), { capture: true, passive: true });
-window.setInterval(() => {
-  if (shimmered || seen || welcoming || document.hidden || performance.now() - lastInput < IDLE_MS) return;
-  if (!$('zoom').classList.contains('two')) return; // the fabric half isn't showing (a selection, a region, the table)
+// The fabric hint: before the table has ever been visited, the dim fabric half of the zoom
+// button warms once to the accent and fades back, a quiet "there is more out here". It comes
+// when someone has made a beat and stopped to listen: at least 8 notes drawn by them this visit,
+// then two times round with no edits (or as long, stopped), on the start of a round. Once per
+// visit. (16 Dec 2026: until then it waited for 40 s with no press at all, and never came in
+// the interviews: someone who is unsure keeps pressing.)
+const HINT_NOTES = 8, HINT_ROUNDS = 2;
+let drawnByThem = 0, shimmered = false, hintDue = false;
+const hintReady = () => !shimmered && !seen && !welcoming && !document.hidden && !guideShowing()
+  && drawnByThem >= HINT_NOTES && $('zoom').classList.contains('two'); // the fabric half is showing (no selection, region or table)
+function shimmer() {
+  if (!hintReady()) return;
   shimmered = true;
   const el = document.querySelector('#zoom .z-fabric')!;
   el.classList.add('shimmer');
   el.addEventListener('animationend', () => el.classList.remove('shimmer'), { once: true });
-}, 1000);
+}
+window.setInterval(() => {
+  hintDue = false;
+  if (!hintReady()) return;
+  const round = pattern().threads.length * threadSeconds(baseBpm());
+  if (performance.now() - lastEditAt < HINT_ROUNDS * round * 1000) return;
+  if (scheduler.playing) hintDue = true; // on the start of the next round
+  else shimmer();
+}, 250);
+function hintRound(time: number) {
+  if (hintDue) window.setTimeout(shimmer, Math.max(0, (time - engine.ctx.currentTime) * 1000));
+}
+/** A note drawn (or taken away) by the person, by tap, swipe or pluck. */
+function drew(added: boolean) {
+  if (added) drawnByThem++;
+  guideHeard('drew');
+}
+
+// ---------------------------------------------------------------- the first-time guide
+// (neg2sode, 16 Dec 2026.) In the interviews people enjoyed the opening and pressed Play, then
+// didn't know what to do. So, once, after the beat has come round once: someone hidden behind
+// a speech cloud says sorry for leaving them hanging, the screen pushes in on the bottom-left
+// corner (kick and snare) like a screen recording, a kick and a snare pop in on the beat, it
+// pulls back out and hands over. They are someone sure of themselves (the newcomer is unsure),
+// playful, and never say what is plainly happening: you hear it. They react once to what the
+// person does next, then float off, and don't come back. Their notes are real: one undo step.
+// On a friend's link they only ever add.
+const GUIDE_KEY = 'orimono.guided';
+const cloud = new Cloud();
+const camera = new Camera(() => [$('panel'), stage, $('drawer')]);
+let pressKind = 'mouse'; // how the last press was made: "click" for a mouse, "tap" otherwise
+window.addEventListener('pointerdown', (e) => { pressKind = e.pointerType; }, true);
+const tapWord = () => (pressKind === 'mouse' ? 'click' : 'tap');
+type GuideStep = 'armed' | 'talk' | 'demo' | 'yourgo' | 'bye';
+let guide: {
+  step: GuideStep;
+  timers: number[];
+  added: { id: number; row: RowTag }[]; // the figure's notes, by thread id
+  hist: History | null; // the fabric their notes went into (open as one undo step while they pop)
+  after: string; // what they say as the camera pulls back
+  round: number; // seconds
+  friend: number; // notes in the beat they found (a friend's, from a link)
+} | null = null;
+const guideShowing = () => !!guide && guide.step !== 'armed';
+
+function armGuide() {
+  if (guide || store.getItem(GUIDE_KEY)) return;
+  guide = { step: 'armed', timers: [], added: [], hist: null, after: '', round: 0, friend: 0 };
+}
+/** Run fn at audio time t (or now, if that has passed). */
+function atAudio(t: number, fn: () => void) {
+  guide?.timers.push(window.setTimeout(fn, Math.max(0, (t - engine.ctx.currentTime) * 1000)));
+}
+/** The cloud's words land on the music's sixteenths (a thread, or a half or double of one, to
+ * keep a speaking pace), from the next one on. Stopped: a steady pace. */
+function wordPace() {
+  if (!scheduler.playing) return { at: (k: number) => 120 + k * 190, step: 0.19, first: engine.ctx.currentTime + 0.12 };
+  let step = scheduler.threadDur();
+  while (step < 0.16) step *= 2;
+  while (step > 0.34) step /= 2;
+  const first = lastRound + Math.ceil((engine.ctx.currentTime + 0.03 - lastRound) / step) * step;
+  return { at: (k: number) => (first + k * step - engine.ctx.currentTime) * 1000, step, first };
+}
+// Each word pops with a small sound: the bongo, soft and pitched up, a little different each time.
+let wordN = 0;
+const WORD_RATES = [1.4, 1.62, 1.3, 1.72, 1.5];
+function wordTick() {
+  engine.play('BG', 0.3, undefined, true, WORD_RATES[wordN++ % WORD_RATES.length] * (0.97 + Math.random() * 0.06));
+}
+function say(text: string | string[], gap = Cloud.GAP) {
+  const pace = wordPace();
+  return cloud.say(text, pace.at, wordTick, gap);
+}
+/** After "Forgot you're new here lol." they take a longer breath before going on. */
+const HELLO_GAP = 5;
+const HELLO = "Forgot you're new here lol.";
+
+/**
+ * What the figure will add, from what is already there. They only ever add, and always find
+ * something to add while there is room: they borrow an idea from one of Random's styles (so it
+ * fits the groups on screen), favouring a sound the beat doesn't use yet and a stretch where it
+ * is sparse, so what they add is heard and seen even in a crowded beat. Only sounds already
+ * loaded. The camera goes wherever their notes go.
+ */
+type Spot = { ti: number; row: RowTag; v: number };
+function guidePlan(p: Pattern, win?: { t0: number; t1: number }): { spots: Spot[]; say: string[]; after: string; look: Rect } {
+  // A long fabric: only threads in `win` (a stretch about to play), unless nothing fits there.
+  if (win) { const inWin = planIn(p, win); if (inWin.spots.length) return inWin; }
+  return planIn(p);
+}
+function planIn(p: Pattern, win?: { t0: number; t1: number }): { spots: Spot[]; say: string[]; after: string; look: Rect } {
+  const n = p.threads.length;
+  const has = (ti: number, row: RowTag) => !!p.threads[ti]?.lanes[row]?.slots.some(Boolean);
+  const free = (ti: number, row: RowTag) => engine.has(row) && !has(ti, row) && zoomOf(p, ti, row) === 1 && (!win || (ti >= win.t0 && ti <= win.t1));
+  const used = (row: RowTag) => p.threads.some((_, ti) => has(ti, row));
+  let total = 0;
+  for (const t of p.threads) for (const lane of Object.values(t.lanes)) total += lane?.slots.filter(Boolean).length ?? 0;
+  const one = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
+  const hello = HELLO;
+  const yourGo = `Your go! Just ${tapWord()} anywhere on the threads.`;
+  const ri = (row: RowTag) => ROWS.indexOf(row);
+  const lookAt = (spots: Spot[]): Rect => ({
+    t0: Math.min(...spots.map((s) => s.ti)), t1: Math.max(...spots.map((s) => s.ti)),
+    r0: Math.min(...spots.map((s) => ri(s.row))), r1: Math.max(...spots.map((s) => ri(s.row))),
+  });
+
+  // No kick or snare yet: a kick and a snare on the starts of the first four groups, in turn
+  // (1, 5, 9, 13 on 4+4+4+4), shown in the bottom-left corner.
+  let starts = runs(p).map((r) => r.start).slice(0, 4);
+  if (starts.length < 2) starts = [...new Set([0, n / 4, n / 2, (3 * n) / 4].map(Math.round))].filter((t) => t < n);
+  if (win) { // a long fabric: the group starts in the stretch about to play
+    const inWin = runs(p).map((r) => r.start).filter((t) => t >= win.t0 && t <= win.t1).slice(0, 4);
+    starts = inWin.length >= 2 ? inWin : [...new Set([0, 1, 2, 3].map((k) => win.t0 + Math.round(((win.t1 - win.t0 + 1) * k) / 4)))].filter((t) => t <= win.t1);
+  }
+  const ks: Spot[] = starts.map((ti, k) => ({ ti, row: (k % 2 ? 'SD' : 'BD') as RowTag, v: DEFAULT_VELOCITY }));
+  if (!used('BD') && !used('SD') && ks.every((s) => free(s.ti, s.row))) {
+    return {
+      spots: ks,
+      say: total ? [hello, 'Your friend forgot the kick and snare.', 'Allow me.'] : [hello, 'Watch this.'],
+      after: yourGo,
+      look: { ...lookAt(ks), r0: ri('HT') },
+    };
+  }
+
+  // Otherwise an idea from Random: for each style and sound, its notes that land on free cells,
+  // all the way round when that is at most eight notes (an idea that stops halfway sounds
+  // unfinished), else the busiest stretch of half the fabric, up to four. Scored: more notes,
+  // a sound the beat doesn't use yet, a sparse stretch; a little chance on top.
+  const span = Math.max(4, Math.ceil(n / 2));
+  const hitsIn = (t0: number, t1: number) => {
+    let c = 0;
+    for (let ti = t0; ti <= t1; ti++) for (const lane of Object.values(p.threads[ti].lanes)) c += lane?.slots.filter(Boolean).length ?? 0;
+    return c;
+  };
+  let best: { spots: Spot[]; score: number; fresh: boolean } | null = null;
+  const order = STYLES.map((_, i) => i).sort(() => Math.random() - 0.5);
+  for (const si of order) {
+    const byRow = new Map<RowTag, Spot[]>();
+    for (const [key, v] of sketch(p, si)) {
+      const [a, r] = key.split(':'), ti = +a, row = r as RowTag;
+      if (row === 'CR' || !free(ti, row)) continue; // a lone crash says little
+      if (!byRow.has(row)) byRow.set(row, []);
+      byRow.get(row)!.push({ ti, row, v: Math.max(0.6, v) });
+    }
+    for (const [row, cs] of byRow) {
+      cs.sort((a, b) => a.ti - b.ti);
+      let pick: Spot[] = cs.length <= 8 ? cs : [];
+      if (!pick.length) for (let i = 0; i < cs.length; i++) {
+        const w = cs.slice(i).filter((c) => c.ti < cs[i].ti + span).slice(0, 4);
+        if (w.length > pick.length) pick = w;
+      }
+      if (!pick.length) continue;
+      const fresh = !used(row);
+      const t0 = pick[0].ti, t1 = pick[pick.length - 1].ti;
+      const density = hitsIn(t0, t1) / (t1 - t0 + 1);
+      const score = Math.min(4, pick.length) * 2 + (pick.length >= 2 ? 2 : 0) + (fresh ? 4 : 0) - density + Math.random() * 1.5;
+      if (!best || score > best.score) best = { spots: pick, score, fresh };
+    }
+  }
+  // Nothing from any style (a very full beat): any free cells on group starts, then anywhere,
+  // in the sound with the most room.
+  if (!best) {
+    const rowsByRoom = ROWS.filter((r) => r !== 'CR' && engine.has(r))
+      .map((row) => ({ row, cells: [...starts, ...p.threads.keys()].filter((ti, k, a) => a.indexOf(ti) === k && free(ti, row)) }))
+      .filter((x) => x.cells.length)
+      .sort((a, b) => b.cells.length - a.cells.length);
+    if (rowsByRoom.length) {
+      const { row, cells } = rowsByRoom[0];
+      const spots = cells.slice(0, 3).sort((a, b) => a - b).map((ti) => ({ ti, row, v: DEFAULT_VELOCITY }));
+      best = { spots, score: 0, fresh: !used(row) };
+    }
+  }
+  if (!best) {
+    const half = Math.ceil(n / 2) - 1;
+    return {
+      spots: [],
+      say: [hello, 'Whoa, your friend gave you a shockwave!'],
+      after: `Nothing for me to add lol. Just ${tapWord()} a thread to add a beat, and again to take it away.`,
+      look: { t0: 0, t1: half, r0: ri('HT'), r1: ROWS.length - 1 },
+    };
+  }
+  // What they make of the beat, by how many notes it has a thread (the shockwave is for the
+  // really packed ones), then what they'll do: something new, or something in the room left.
+  const perThread = total / n;
+  const take = perThread >= 4 ? one(['Whoa, your friend gave you a shockwave!', 'Whoa. Your friend went all out.'])
+    : perThread >= 2.2 ? one(['Busy one!', "Your friend didn't hold back.", 'Ooh, a lot going on here.'])
+    : perThread >= 1 ? one(['Nice groove your friend sent.', "Your friend's got taste.", 'Ooh, I like this one.'])
+    : one(['Your friend left some room.', 'Ooh, room to play.', 'A nice light one.']);
+  const doing = perThread >= 2.2 ? one(["I'll squeeze something in.", 'Let me squeeze one in.'])
+    : best.fresh ? one(['It could use something new.', 'Let me throw in a little extra.'])
+    : one(['Allow me.', 'Let me add a little something.']);
+  return { spots: best.spots, say: [hello, `${take} ${doing}`], after: yourGo, look: lookAt(best.spots) };
+}
+
+/** Where the camera looks to show threads t0..t1 and rows r0..r1 (with a row's room around
+ * them, and the numbers when they're near the bottom), as big as fits, up to 2.4×. The view
+ * never shows past the edges of the grid. B, the screen point it works around, is the middle. */
+function viewOf(t0: number, t1: number, r0: number, r1: number) {
+  const L = layout, c = canvas.getBoundingClientRect(), st = stage.getBoundingClientRect();
+  const left = st.left, right = Math.min(st.right, c.left + L.width), top = st.top;
+  const bottom = Math.min(st.bottom, c.top + L.bandTop + L.bandH + 10);
+  const x0 = Math.max(left, c.left + (t0 === 0 ? 0 : L.xs[t0] - L.colW * 0.6));
+  const x1 = Math.min(right, c.left + L.xs[t1] + L.colW + 10);
+  const y0 = Math.max(top, c.top + L.top + L.rowH * (r0 - 0.7));
+  const y1 = r1 >= ROWS.length - 3 ? bottom : c.top + L.top + L.rowH * (r1 + 1.7);
+  const bx = innerWidth / 2, by = innerHeight / 2;
+  const s = Math.max(1, Math.min(2.4, innerWidth / (x1 - x0), innerHeight / Math.max(1, y1 - y0)));
+  const hw = innerWidth / (2 * s), hh = innerHeight / (2 * s);
+  const fit = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  return { s, ax: fit((x0 + x1) / 2, left + hw, right - hw), ay: fit((y0 + y1) / 2, top + hh, bottom - hh), bx, by };
+}
+
+/** A fabric this long (in seconds) or longer doesn't wait to come round before they speak. */
+const GUIDE_LONG = 5;
+const guideBusy = () => playId !== items[cur].id || tableOpen || fibre || anySel() || document.hidden || welcoming;
+const roundSeconds = () => pattern().threads.length * scheduler.threadDur();
+function guideRound(time: number) {
+  if (!guide || guide.step !== 'armed' || roundSeconds() > GUIDE_LONG) return;
+  if (time - scheduler.startTime < 3) return; // after the beat has come round once (and at least 3 s)
+  if (guideBusy()) return; // busy: a later round
+  startGuide();
+}
+
+function startGuide() {
+  const g = guide!;
+  g.step = 'talk';
+  store.setItem(GUIDE_KEY, '1');
+  const p = pattern(), n = p.threads.length, d = scheduler.threadDur(), R = n * d;
+  g.round = R;
+  g.friend = notesIn(p);
+  const CAM = still() ? 0 : 1.1;
+  const pace = wordPace();
+  // When thread ti next comes round, at or after audio time `after`.
+  const occ = (ti: number, after: number) => { const base = lastRound + ti * d; return base + Math.max(0, Math.ceil((after - base - 1e-6) / R)) * R; };
+  // A long fabric: their notes go in a stretch of about 3 s that is about to play, so nobody waits
+  // a long round for them (on a short one: anywhere).
+  let win: { t0: number; t1: number } | undefined;
+  // The camera sets off as the second bubble starts ("Watch this."), and their notes can come
+  // once it is in, while they finish speaking.
+  const camFrom = pace.first + (HELLO.split(/\s+/).length + HELLO_GAP) * pace.step;
+  if (R > GUIDE_LONG) {
+    const soon = camFrom + CAM;
+    const W = Math.max(4, Math.round(3.2 / d));
+    let t0 = Math.ceil((((soon - lastRound) % R) + R) % R / d);
+    if (t0 + W > n) t0 = 0; // the next round's start
+    win = { t0, t1: Math.min(n - 1, t0 + W - 1) };
+  }
+  const plan = guidePlan(p, win);
+  g.after = plan.after;
+  // The cloud keeps clear of where their notes go.
+  cloud.el.classList.toggle('low', (plan.look.r0 + plan.look.r1) / 2 < ROWS.length / 2);
+  void say(plan.say, HELLO_GAP);
+  const wordsEnd = pace.first + Cloud.steps(plan.say, HELLO_GAP) * pace.step;
+  // Each note lands the next time its thread comes round once the camera is in, in order. On a
+  // very short loop (under 1.6 s) each is at least 0.4 s after the one before, so they spread over
+  // several rounds and each one is seen and heard; otherwise neighbours may be a sixteenth apart.
+  const MIN_SEP = R < 1.6 ? 0.4 : 0.001;
+  let prev = camFrom + CAM + 0.05 - MIN_SEP;
+  const times = [...plan.spots].sort((a, b) => a.ti - b.ti).map((sp) => {
+    const t = occ(sp.ti, prev + MIN_SEP);
+    prev = t;
+    return { ...sp, id: p.threads[sp.ti].id, t };
+  });
+  const firstPop = times.length ? times[0].t : camFrom + CAM;
+  // One view if every note fits big enough; otherwise the first half, then a pan to the rest.
+  const { r0, r1 } = plan.look;
+  let views: { from: number; view: ReturnType<typeof viewOf> }[] = [];
+  atAudio(Math.max(camFrom, firstPop - 0.15 - CAM), () => {
+    if (guide !== g || g.step !== 'talk') return;
+    g.step = 'demo';
+    if (still()) return;
+    const whole = viewOf(plan.look.t0, plan.look.t1, r0, r1);
+    const second = times.find((x) => x.ti >= n / 2);
+    if (whole.s >= 1.5 || !second || second === times[0]) views = [{ from: plan.look.t0, view: whole }];
+    else views = [{ from: times[0].ti, view: viewOf(plan.look.t0, times[times.indexOf(second) - 1].ti, r0, r1) }, { from: second.ti, view: viewOf(second.ti, plan.look.t1, r0, r1) }];
+    const v = views[0].view;
+    if (v.s < 1.15) return; // nothing to gain from a push-in
+    camera.begin(v.bx, v.by);
+    const dpr = window.devicePixelRatio || 1;
+    renderer.sharp = Math.max(1, Math.min(Math.max(...views.map((x) => x.view.s)), 4 / dpr, Math.sqrt(16e6 / Math.max(1, canvas.offsetWidth * canvas.offsetHeight)) / dpr));
+    void camera.go(v.s, v.ax, v.ay, CAM * 1000);
+  });
+  times.forEach((x, k) => {
+    atAudio(x.t - 0.12, () => { if (guide === g && g.step === 'demo') engine.play(x.row, x.v, x.t); });
+    atAudio(x.t, () => guidePop(x.id, x.row, x.v));
+    // Pan on to the second view between the last note of the first and the first of the second.
+    const next = times[k + 1];
+    if (next && views.length !== 1) atAudio(x.t + 0.12, () => {
+      const v2 = views[1];
+      if (!v2 || next.ti !== v2.from || !camera.active) return;
+      void camera.go(v2.view.s, v2.view.ax, v2.view.ay, Math.max(200, Math.min(600, (next.t - x.t - 0.3) * 1000)));
+    });
+  });
+  // They hand over when the round ends after their last note (within 0.6 to 1.5 s of it), or,
+  // with nothing to add, after a look round.
+  const lastPop = times.length ? times[times.length - 1].t : 0;
+  const handOver = times.length ? Math.min(Math.max(occ(0, lastPop + 1e-3), lastPop + 0.6), lastPop + 1.5) : Math.max(camFrom, wordsEnd) + CAM + 2.6;
+  atAudio(handOver, () => { if (guide === g && g.step === 'demo') guideYourGo(); });
+}
+
+/** How many notes a fabric holds (leaving out the figure's, with notTheirs). */
+function notesIn(p: Pattern, notTheirs = false) {
+  const theirs = new Set(notTheirs ? guide?.added.map((a) => `${a.id}:${a.row}`) : []);
+  let c = 0;
+  for (const t of p.threads) for (const [row, lane] of Object.entries(t.lanes)) {
+    lane?.slots.forEach((h, k) => { if (h && !(k === 0 && theirs.has(`${t.id}:${row}`))) c++; });
+  }
+  return c;
+}
+
+/** One of the figure's notes pops in, on the beat (its sound was booked just before). */
+function guidePop(id: number, row: RowTag, v: number) {
+  const g = guide;
+  if (!g || g.step !== 'demo') return;
+  const p = pattern(), ti = p.threads.findIndex((t) => t.id === id);
+  if (ti < 0 || getHit(p, ti, row) || zoomOf(p, ti, row) > 1) return;
+  if (!g.hist) { g.hist = history; history.begin(); } // all their notes are one undo step
+  history.apply(setHit(p, ti, row, { v }));
+  g.added.push({ id, row });
+  // Ringed like Random's glow on your own notes: theirs, held while they're here.
+  view.marks = [...(view.marks ?? []), { threadId: id, row, at: performance.now() }];
+  view.marksGone = 0;
+  const w = swingOf(row, scheduler.threadDur());
+  renderer.pluck(id, 0.8 + 2.2 * v, w.tau, w.freq);
+}
+
+/** The demo ends: no more notes, the undo step closes, and the camera pulls back. */
+function endDemo(ms: number) {
+  const g = guide;
+  if (!g) return;
+  g.timers.forEach((t) => window.clearTimeout(t));
+  g.timers = [];
+  if (g.hist) { g.hist.end(); g.hist = null; }
+  if (camera.active) {
+    if (ms <= 0 || still()) { camera.reset(); renderer.sharp = 1; }
+    else void camera.out(ms).then(() => { if (!camera.active) renderer.sharp = 1; });
+  }
+}
+
+function guideYourGo(ms = 1000) {
+  const g = guide;
+  if (!g) return;
+  endDemo(ms);
+  g.step = 'yourgo';
+  void say(g.after);
+  // If nothing happens for a while, they float off by themselves. They don't come back.
+  g.timers.push(window.setTimeout(() => { if (guide === g && g.step === 'yourgo') guideBye(); }, Math.max(14000, 4 * g.round * 1000)));
+}
+
+function guideBye() {
+  endDemo(0);
+  guide = null;
+  void cloud.leave();
+  // Their rings fade as they go.
+  if (view.marks?.length && !view.marksGone) {
+    const marks = view.marks;
+    view.marksGone = performance.now();
+    window.setTimeout(() => { if (view.marks === marks) { view.marks = []; view.marksGone = 0; } }, 1000);
+  }
+}
+
+/**
+ * Something the person did, which the figure reacts to once before floating off: drawing or
+ * taking away a note (they got it), Random (a remix of their notes), or undoing or clearing
+ * their notes away.
+ */
+function guideHeard(what: 'drew' | 'random' | 'took' | 'cleared') {
+  const g = guide;
+  if (!g || g.step === 'bye') return;
+  if (g.step === 'armed') {
+    if (what === 'drew') { guide = null; store.setItem(GUIDE_KEY, '1'); } // found it alone: no guide needed
+    return;
+  }
+  // Clearing away most of a friend's beat: that gets its own reaction.
+  if (what === 'cleared') what = g.friend > 0 && notesIn((g.hist ?? history).current, true) <= g.friend / 2 ? 'cleared' : 'took';
+  if (what === 'took') {
+    const p = (g.hist ?? history).current;
+    const gone = g.added.some(({ id, row }) => { const ti = p.threads.findIndex((t) => t.id === id); return ti < 0 || !getHit(p, ti, row); });
+    if (!gone) return; // something else was undone
+  }
+  endDemo(350);
+  g.step = 'bye';
+  const line = what === 'drew' ? 'Yesss' : what === 'random' ? 'love that'
+    : what === 'cleared' ? ['Brutal.', 'Your friend will never know lol.'] : 'fine lol all yours then';
+  void say(line).then(() => g.timers.push(window.setTimeout(() => { if (guide === g) guideBye(); }, 1700)));
+}
+
+// A press while the camera is in (or before it, while they talk) cuts the show short: the camera
+// pulls back and they hand over at once. The press still does what it does (the grid reads
+// presses through the camera, point()), and if it drew a note they react to that instead.
+for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, (e) => {
+  if (!guide || (guide.step !== 'talk' && guide.step !== 'demo')) return;
+  if (e instanceof KeyboardEvent && ['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
+  guideYourGo(350);
+}, true);
+window.addEventListener('resize', () => { if (camera.active) { camera.reset(); renderer.sharp = 1; } });
+/** Each frame: playing stopped (or the page went out of view) cuts the show short; out to the
+ * table or into a region, they leave. */
+function guideWatch() {
+  if (!guide) return;
+  // A long fabric: they speak about 3.3 s after Play, without waiting for it to come round.
+  if (guide.step === 'armed') {
+    if (scheduler.playing && roundSeconds() > GUIDE_LONG && engine.ctx.currentTime - scheduler.startTime >= 3.3 && !guideBusy()) startGuide();
+    return;
+  }
+  if ((guide.step === 'talk' || guide.step === 'demo') && !scheduler.playing) guideYourGo(350);
+  if (tableOpen || fibre || welcoming) guideBye();
+}
 
 restoreAccent(() => { if (tableOpen && !tableBusy) renderTable(); });
 updatePanel();
 requestAnimationFrame(frame);
 
 // Development-only handle for automated checks; not present in production builds.
-if (import.meta.env.DEV) Object.assign(window, { __rg: { engine, scheduler, view, get history() { return history; }, get items() { return items; }, get layout() { return layout; }, idle: () => { lastInput = -1e9; } } });
+if (import.meta.env.DEV) Object.assign(window, { __rg: { engine, scheduler, view, get history() { return history; }, get items() { return items; }, get layout() { return layout; }, idle: () => { drawnByThem = HINT_NOTES; lastEditAt = -1e9; }, get guide() { return guide; }, camera } });
 // ---------------------------------------------------------------- notice preview
 
 // orimonoNotices() in the browser console opens a small panel listing every notice and each of
@@ -3383,7 +3807,15 @@ Object.assign(window, {
   // To see the first launch again (the bloom and the welcome): type orimonoWelcome() in the console.
   // For trying accent colours: orimonoAccent() opens a small picker; orimonoAccent('#8bc0bc') sets one directly.
   orimonoAccent: (hex?: string) => { if (hex) setAccent(hex); else openPicker(); },
-  orimonoWelcome: () => { store.removeItem(WELCOME_KEY); location.reload(); },
+  orimonoWelcome: () => { store.removeItem(WELCOME_KEY); store.removeItem(GUIDE_KEY); location.reload(); }, // the guide comes after it
+  // To see the first-time guide again: orimonoGuide() plays the beat, and the figure speaks once it has come round.
+  orimonoGuide: () => {
+    store.removeItem(GUIDE_KEY);
+    guideBye();
+    armGuide();
+    if (!scheduler.playing) togglePlay();
+    return 'The guide speaks once the beat has come round.';
+  },
   orimonoSound: () => ({
     audio: engine.ctx.state, clock: engine.ctx.currentTime, sampleRate: engine.ctx.sampleRate, soundsLoaded: engine.loaded,
     ...engine.info(), playing: scheduler.playing, tempo: scheduler.bpm?.(), fabrics: items.length,

@@ -47,6 +47,7 @@ Other commands:
 - **Share:** opens the share sheet where the browser has one (or else copies) with a link that holds the open fabric (its beat and tempo; not sounds or row levels). Opening a link
   adds that fabric at the end of the table. Nothing is sent to a server: the beat is in the address itself.
 - The first launch shows a short welcome; `orimonoWelcome()` in the browser console shows it again.
+- After Play, someone behind a speech cloud shows how to draw once: the view pushes in on a corner and they add a few notes on the beat (only adding, on a friend's beat). `orimonoGuide()` shows it again.
 - The interface is neutral grey so that the threads' colours stand out; `orimonoAccent()` in the console opens a
   small picker for trying other accent colours.
 - One red marks only what removes things (Clear, deleting a thread, emptying the bin); trouble is never red: a

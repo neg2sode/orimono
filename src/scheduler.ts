@@ -47,6 +47,8 @@ export class Scheduler {
   /** Looping the whole pattern (not playing a stretch once). */
   get looping() { return this.playing && this.lastId === null; }
   private tempo(p: Pattern) { return this.bpm?.() ?? p.bpm; }
+  /** How long one thread of the playing pattern lasts, in seconds. */
+  threadDur() { return threadSeconds(this.tempo(this.pattern())); }
 
   constructor(private engine: Engine, private pattern: () => Pattern) {}
 
