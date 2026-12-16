@@ -40,6 +40,8 @@ export class Scheduler {
   startTime = 0;
   /** Called when a play-once stretch has finished. */
   onEnd: (() => void) | null = null;
+  /** Called as each thread is booked (a little ahead of its time), with its id and audio start time. */
+  onThread: ((threadId: number, time: number) => void) | null = null;
   /** Called each time the pattern comes round to its start, with the audio time of that start. */
   onLoop: ((time: number) => void) | null = null;
   /** A tempo to play at instead of the pattern's own (for listening slowly inside a region). */
@@ -112,7 +114,7 @@ export class Scheduler {
         if (!m) moments.set(f, (m = { time: this.threadTime + f * dur, threadId: thread.id, start: f === 0, hits: [], of: p }));
         return m;
       };
-      if (this.booked === 0) at(0);
+      if (this.booked === 0) { at(0); this.onThread?.(thread.id, this.threadTime); }
       for (const row of this.rows) {
         const lane = thread.lanes[row];
         if (!lane) continue;

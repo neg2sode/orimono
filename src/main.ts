@@ -1107,6 +1107,7 @@ function download(blob: Blob, name: string) {
 
 /** Save: the project downloads as a file (undo history is not kept). */
 function saveProjectFile() {
+  guideKnows();
   closeMenu();
   // octet-stream, so no browser adds ".json" to the name
   download(new Blob([projectFile(currentProject())], { type: 'application/octet-stream' }), fileName());
@@ -1215,6 +1216,7 @@ async function openProjectFile(file: File) {
 }
 const fileInput = $<HTMLInputElement>('project-file');
 function chooseProjectFile() {
+  guideKnows();
   closeMenu();
   fileInput.value = ''; // the same file can be chosen again
   fileInput.click();
@@ -1255,6 +1257,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     }
   };
   $('new').onclick = () => {
+    guideKnows();
     if (tableOpen) { close(); return clearTable(); }
     applyStructure(fresh());
     if (items.length === 1) {
@@ -3309,16 +3312,45 @@ let guide: {
   step: GuideStep;
   timers: number[];
   added: { id: number; row: RowTag }[]; // the figure's notes, by thread id
-  hist: History | null; // the fabric their notes went into (open as one undo step while they pop)
+  hist: History | null; // the fabric their notes went into (all of them one undo step)
+  last: Pattern | null; // the fabric just after their latest note (the next joins the same undo step)
+  queue: { id: number; row: RowTag; v: number; ti: number }[]; // their notes still to come, in order
+  ready: number; // audio time from which their notes may come (the camera is in)
+  lastPop: number;
+  minSep: number;
+  views: { fromId: number; view: ReturnType<typeof viewOf> }[];
+  armedAs: string; // the fabric's threads, groups and tempo when armed (a change: they know their way)
   after: string; // what they say as the camera pulls back
   round: number; // seconds
   friend: number; // notes in the beat they found (a friend's, from a link)
 } | null = null;
 const guideShowing = () => !!guide && guide.step !== 'armed';
 
-function armGuide() {
-  if (guide || store.getItem(GUIDE_KEY)) return;
-  guide = { step: 'armed', timers: [], added: [], hist: null, after: '', round: 0, friend: 0 };
+/** What a change to marks someone as knowing their way: threads, groups, tempo, which fabric. */
+const armedSig = () => `${items[cur].id}|${baseBpm()}|${pattern().threads.map((t) => `${t.id}.${t.group}`).join()}`;
+/**
+ * Before the figure has started, on a first visit: someone who does any of these knows their way
+ * around, and the figure never comes. Drawing a note; the tempo; threads and groups (the number
+ * strip, group actions, Start from scratch); the Select tool or any selection (and with it row
+ * levels and regions); out to the table or on to another fabric; saving or opening a project;
+ * keyboard shortcuts (not Space or Esc). Not: Play / Stop, Random, Clear, Undo / Redo by button,
+ * Share, a row tag's sound, the menu, scrolling. However many of those, the guide still comes.
+ * (neg2sode, 16 Dec 2026)
+ */
+function guideKnows() {
+  if (guide?.step !== 'armed') return;
+  guide = null;
+  store.setItem(GUIDE_KEY, '1');
+}
+window.addEventListener('keydown', (e) => {
+  if (guide?.step !== 'armed' || e.target instanceof HTMLInputElement) return;
+  if ([' ', 'Escape', 'Tab', 'Shift', 'Meta', 'Control', 'Alt', 'CapsLock'].includes(e.key)) return;
+  guideKnows();
+}, true);
+/** again: after a pause mid-show (it has started, so it is already marked as seen). */
+function armGuide(again = false) {
+  if (guide || (!again && store.getItem(GUIDE_KEY))) return;
+  guide = { step: 'armed', timers: [], added: [], hist: null, last: null, queue: [], ready: 0, lastPop: -1, minSep: 0, views: [], armedAs: armedSig(), after: '', round: 0, friend: 0 };
 }
 /** Run fn at audio time t (or now, if that has passed). */
 function atAudio(t: number, fn: () => void) {
@@ -3524,52 +3556,67 @@ function startGuide() {
   cloud.el.classList.toggle('low', (plan.look.r0 + plan.look.r1) / 2 < ROWS.length / 2);
   void say(plan.say, HELLO_GAP);
   const wordsEnd = pace.first + Cloud.steps(plan.say, HELLO_GAP) * pace.step;
-  // Each note lands the next time its thread comes round once the camera is in, in order. On a
-  // very short loop (under 1.6 s) each is at least 0.4 s after the one before, so they spread over
+  // Each note lands the next time its thread comes round once the camera is in, in order, as the
+  // music books it (so a tempo or thread change meanwhile still lands them on the beat). On a very
+  // short loop (under 1.6 s) each is at least 0.4 s after the one before, so they spread over
   // several rounds and each one is seen and heard; otherwise neighbours may be a sixteenth apart.
-  const MIN_SEP = R < 1.6 ? 0.4 : 0.001;
-  let prev = camFrom + CAM + 0.05 - MIN_SEP;
-  const times = [...plan.spots].sort((a, b) => a.ti - b.ti).map((sp) => {
-    const t = occ(sp.ti, prev + MIN_SEP);
-    prev = t;
-    return { ...sp, id: p.threads[sp.ti].id, t };
-  });
-  const firstPop = times.length ? times[0].t : camFrom + CAM;
+  g.minSep = R < 1.6 ? 0.4 : 0.001;
+  g.ready = camFrom + CAM + 0.05;
+  g.lastPop = -1;
+  g.queue = [...plan.spots].sort((a, b) => a.ti - b.ti).map((sp) => ({ ...sp, id: p.threads[sp.ti].id }));
+  // When the first will come, to have the camera in just before it.
+  const firstPop = g.queue.length ? occ(g.queue[0].ti, g.ready) : camFrom + CAM;
   // One view if every note fits big enough; otherwise the first half, then a pan to the rest.
   const { r0, r1 } = plan.look;
-  let views: { from: number; view: ReturnType<typeof viewOf> }[] = [];
+  const spots = g.queue.map((q) => ({ ...q }));
   atAudio(Math.max(camFrom, firstPop - 0.15 - CAM), () => {
     if (guide !== g || g.step !== 'talk') return;
     g.step = 'demo';
     if (still()) return;
     const whole = viewOf(plan.look.t0, plan.look.t1, r0, r1);
-    const second = times.find((x) => x.ti >= n / 2);
-    if (whole.s >= 1.5 || !second || second === times[0]) views = [{ from: plan.look.t0, view: whole }];
-    else views = [{ from: times[0].ti, view: viewOf(plan.look.t0, times[times.indexOf(second) - 1].ti, r0, r1) }, { from: second.ti, view: viewOf(second.ti, plan.look.t1, r0, r1) }];
-    const v = views[0].view;
+    const second = spots.find((x) => x.ti >= n / 2);
+    if (whole.s >= 1.5 || !second || second === spots[0]) g.views = [{ fromId: spots[0]?.id ?? -1, view: whole }];
+    else g.views = [{ fromId: spots[0].id, view: viewOf(plan.look.t0, spots[spots.indexOf(second) - 1].ti, r0, r1) }, { fromId: second.id, view: viewOf(second.ti, plan.look.t1, r0, r1) }];
+    const v = g.views[0].view;
     if (v.s < 1.15) return; // nothing to gain from a push-in
     camera.begin(v.bx, v.by);
     const dpr = window.devicePixelRatio || 1;
-    renderer.sharp = Math.max(1, Math.min(Math.max(...views.map((x) => x.view.s)), 4 / dpr, Math.sqrt(16e6 / Math.max(1, canvas.offsetWidth * canvas.offsetHeight)) / dpr));
+    renderer.sharp = Math.max(1, Math.min(Math.max(...g.views.map((x) => x.view.s)), 4 / dpr, Math.sqrt(16e6 / Math.max(1, canvas.offsetWidth * canvas.offsetHeight)) / dpr));
     void camera.go(v.s, v.ax, v.ay, CAM * 1000);
   });
-  times.forEach((x, k) => {
-    atAudio(x.t - 0.12, () => { if (guide === g && g.step === 'demo') engine.play(x.row, x.v, x.t); });
-    atAudio(x.t, () => guidePop(x.id, x.row, x.v));
-    // Pan on to the second view between the last note of the first and the first of the second.
-    const next = times[k + 1];
-    if (next && views.length !== 1) atAudio(x.t + 0.12, () => {
-      const v2 = views[1];
-      if (!v2 || next.ti !== v2.from || !camera.active) return;
-      void camera.go(v2.view.s, v2.view.ax, v2.view.ay, Math.max(200, Math.min(600, (next.t - x.t - 0.3) * 1000)));
-    });
-  });
-  // They hand over when the round ends after their last note (within 0.6 to 1.5 s of it), or,
-  // with nothing to add, after a look round.
-  const lastPop = times.length ? times[times.length - 1].t : 0;
-  const handOver = times.length ? Math.min(Math.max(occ(0, lastPop + 1e-3), lastPop + 0.6), lastPop + 1.5) : Math.max(camFrom, wordsEnd) + CAM + 2.6;
-  atAudio(handOver, () => { if (guide === g && g.step === 'demo') guideYourGo(); });
+  // With nothing to add: a look round, then hand over. Otherwise, should their notes never come
+  // (their threads deleted, say), hand over anyway.
+  const giveUp = g.queue.length ? firstPop + 2 * R + 4 : Math.max(camFrom, wordsEnd) + CAM + 2.6;
+  atAudio(giveUp, () => { if (guide === g && g.step === 'demo') guideYourGo(); });
 }
+
+/** The music books a thread: if it is the next of their notes' threads, that note lands on it. */
+function guideThread(id: number, time: number) {
+  const g = guide;
+  if (!g || g.step !== 'demo' || !g.queue.length || playId !== items[cur].id) return;
+  const p = pattern();
+  g.queue = g.queue.filter((q) => p.threads.some((t) => t.id === q.id)); // threads deleted meanwhile
+  const next = g.queue[0];
+  if (!next || next.id !== id || time < g.ready || time < g.lastPop + g.minSep) return;
+  g.queue.shift();
+  g.lastPop = time;
+  engine.play(next.row, next.v, time);
+  atAudio(time, () => guidePop(next.id, next.row, next.v));
+  const d = scheduler.threadDur(), n = p.threads.length, i = p.threads.findIndex((t) => t.id === id);
+  // Pan on to the second view between the last note of the first and the first of the second.
+  const after = g.queue[0];
+  if (after && g.views[1]?.fromId === after.id) {
+    const j = p.threads.findIndex((t) => t.id === after.id);
+    const gap = ((((j - i) % n) + n) % n) * d;
+    atAudio(time + 0.12, () => { if (camera.active && guide === g) void camera.go(g.views[1].view.s, g.views[1].view.ax, g.views[1].view.ay, Math.max(200, Math.min(600, (gap - 0.3) * 1000))); });
+  }
+  // The last: they hand over when the round ends (within 0.6 to 1.5 s of it).
+  if (!g.queue.length) {
+    const toEnd = (n - i) * d;
+    atAudio(Math.min(Math.max(time + toEnd, time + 0.6), time + 1.5), () => { if (guide === g && g.step === 'demo') guideYourGo(); });
+  }
+}
+scheduler.onThread = guideThread;
 
 /** How many notes a fabric holds (leaving out the figure's, with notTheirs). */
 function notesIn(p: Pattern, notTheirs = false) {
@@ -3587,8 +3634,13 @@ function guidePop(id: number, row: RowTag, v: number) {
   if (!g || g.step !== 'demo') return;
   const p = pattern(), ti = p.threads.findIndex((t) => t.id === id);
   if (ti < 0 || getHit(p, ti, row) || zoomOf(p, ti, row) > 1) return;
-  if (!g.hist) { g.hist = history; history.begin(); } // all their notes are one undo step
-  history.apply(setHit(p, ti, row, { v }));
+  // All their notes are one undo step: each after the first joins it, unless something else
+  // has been done since.
+  const next = setHit(p, ti, row, { v });
+  if (g.hist === history && g.last === history.current) history.amend(next);
+  else history.apply(next);
+  g.hist = history;
+  g.last = history.current;
   g.added.push({ id, row });
   // Ringed like Random's glow on your own notes: theirs, held while they're here.
   view.marks = [...(view.marks ?? []), { threadId: id, row, at: performance.now() }];
@@ -3603,7 +3655,8 @@ function endDemo(ms: number) {
   if (!g) return;
   g.timers.forEach((t) => window.clearTimeout(t));
   g.timers = [];
-  if (g.hist) { g.hist.end(); g.hist = null; }
+  g.queue = [];
+  g.last = null;
   if (camera.active) {
     if (ms <= 0 || still()) { camera.reset(); renderer.sharp = 1; }
     else void camera.out(ms).then(() => { if (!camera.active) renderer.sharp = 1; });
@@ -3618,6 +3671,11 @@ function guideYourGo(ms = 1000) {
   void say(g.after);
   // If nothing happens for a while, they float off by themselves. They don't come back.
   g.timers.push(window.setTimeout(() => { if (guide === g && g.step === 'yourgo') guideBye(); }, Math.max(14000, 4 * g.round * 1000)));
+}
+
+function guidePause() {
+  guideBye();
+  armGuide(true);
 }
 
 function guideBye() {
@@ -3658,14 +3716,9 @@ function guideHeard(what: 'drew' | 'random' | 'took' | 'cleared') {
   void say(line).then(() => g.timers.push(window.setTimeout(() => { if (guide === g) guideBye(); }, 1700)));
 }
 
-// A press while the camera is in (or before it, while they talk) cuts the show short: the camera
-// pulls back and they hand over at once. The press still does what it does (the grid reads
-// presses through the camera, point()), and if it drew a note they react to that instead.
-for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, (e) => {
-  if (!guide || (guide.step !== 'talk' && guide.step !== 'demo')) return;
-  if (e instanceof KeyboardEvent && ['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
-  guideYourGo(350);
-}, true);
+// Once they have started, presses don't cut the show short: it goes on around them (the grid
+// reads presses through the camera, point()). Drawing, Random, undoing or clearing their notes
+// get a reaction (guideHeard); Stop pauses it (guideWatch).
 window.addEventListener('resize', () => { if (camera.active) { camera.reset(); renderer.sharp = 1; } });
 /** Each frame: playing stopped (or the page went out of view) cuts the show short; out to the
  * table or into a region, they leave. */
@@ -3673,11 +3726,17 @@ function guideWatch() {
   if (!guide) return;
   // A long fabric: they speak about 3.3 s after Play, without waiting for it to come round.
   if (guide.step === 'armed') {
+    if (welcoming) return;
+    // Someone who knows their way around: the figure never comes.
+    if (tableOpen || fibre || anySel() || view.tool === 'select' || armedSig() !== guide.armedAs) return guideKnows();
     if (scheduler.playing && roundSeconds() > GUIDE_LONG && engine.ctx.currentTime - scheduler.startTime >= 3.3 && !guideBusy()) startGuide();
     return;
   }
-  if ((guide.step === 'talk' || guide.step === 'demo') && !scheduler.playing) guideYourGo(350);
-  if (tableOpen || fibre || welcoming) guideBye();
+  // Stopped (or out of view) mid-show: it pauses, and starts again once the beat has come round
+  // after the next Play. Notes they already added stay.
+  if ((guide.step === 'talk' || guide.step === 'demo') && !scheduler.playing) return guidePause();
+  // Out to the table, into a region, or on to another fabric: the grid they were showing is gone.
+  if (tableOpen || fibre || welcoming || playId !== items[cur].id) guideBye();
 }
 
 restoreAccent(() => { if (tableOpen && !tableBusy) renderTable(); });

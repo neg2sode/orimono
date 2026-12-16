@@ -23,6 +23,14 @@ export class History {
     this.onChange(next);
   }
 
+  /** Change the latest step itself (no new undo step): several edits that undo as one. */
+  amend(next: Pattern) {
+    if (next === this.current) return;
+    this.current = next;
+    this.future = [];
+    this.onChange(next);
+  }
+
   begin() {
     if (!this.gestureStart) this.gestureStart = this.current;
   }
