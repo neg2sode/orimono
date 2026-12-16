@@ -1436,21 +1436,34 @@ function showActions() {
     const ti = view.stripSel, p = pattern(), n = p.threads.length;
     // Like repeated clicks with a pointer: columns hold still while this menu is open, so the
     // number stays under the menu; they re-fit when it closes.
+    // The menu itself holds still too, so + and – stay under the finger and repeated taps keep
+    // adding (or deleting) as they do with a mouse. Only the split / merge button, on the right,
+    // comes and goes. (neg2sode, 16 Dec 2026)
     const keep = (next: Pattern, sel: number | null) => {
-      const w = touchColW;
+      const w = touchColW, left = parseFloat(actions.style.left);
       applyStructure(next);
       view.stripSel = sel;
       touchColW = sel === null ? null : w;
       showActions();
+      if (sel !== null && !actions.hidden) {
+        const mw = actions.offsetWidth;
+        actions.style.left = `${Math.max(8, Math.min(layout.width - mw - 8, left))}px`;
+      }
     };
+    const last = ti === n - 1;
+    let joinWith: HTMLButtonElement | null = null;
+    if (!last && isBoundary(p, ti + 1)) {
+      // Merging keeps this group's colour, so the button wears it.
+      joinWith = button('⋈ merge with next', () => keep(merge(p, ti + 1), ti));
+      joinWith.classList.add('merge');
+      joinWith.style.setProperty('--join', PALETTE[p.groups[p.threads[ti].group].colour].hex);
+    }
     actions.append(
-      button('+ thread', () => keep(insertAfter(p, ti), ti), { disabled: !roomForCell() }),
+      // From the last number the new thread becomes the last one and is picked, so the menu
+      // stays two buttons instead of growing a split under the next tap.
+      button('+ thread', () => keep(insertAfter(p, ti), last ? ti + 1 : ti), { disabled: !roomForCell() }),
       button('– thread', () => keep(deleteCell(p, ti), n > 1 ? Math.min(ti, n - 2) : null), { danger: true, disabled: n <= 1 }),
-      ...(ti < n - 1
-        ? [isBoundary(p, ti + 1)
-          ? button('⋈ merge with next', () => keep(merge(p, ti + 1), ti))
-          : button(`${SCISSORS} split after ${ti + 1}`, () => keep(split(p, ti + 1), ti))]
-        : []),
+      ...(last ? [] : [joinWith ?? button(`${SCISSORS} split after ${ti + 1}`, () => keep(split(p, ti + 1), ti))]),
     );
     place(L.xs[ti], L.numTop - 60);
   } else if (view.rowSel) {
