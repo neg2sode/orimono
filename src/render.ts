@@ -672,7 +672,10 @@ export class Renderer {
       // The label sits halfway between the two numbers. A split is a straight cut there; a
       // merge's line steps across to where the two groups meet, just before the next string.
       const x = midX(L, h.g), edge = h.kind === 'split' ? x : gapX(L, h.g);
-      ctx.strokeStyle = h.kind === 'split' ? UI.text : UI.play;
+      // A merge takes the front group's colour, so its mark wears that colour too. (neg2sode, 16 Dec 2026)
+      const front = L.runs.find((r) => r.start < h.g && h.g <= r.end);
+      const mark = h.kind === 'split' ? UI.text : front ? PALETTE[front.colour].hex : UI.play;
+      ctx.strokeStyle = mark;
       ctx.lineWidth = 1.5;
       ctx.lineJoin = 'round';
       ctx.beginPath();
@@ -683,7 +686,7 @@ export class Renderer {
       ctx.stroke();
       ctx.fillStyle = UI.panel;
       ctx.fillRect(x - 8, ny - 8, 16, 16);
-      ctx.fillStyle = h.kind === 'split' ? UI.text : UI.play;
+      ctx.fillStyle = mark;
       ctx.font = `600 13px ${FONT}`;
       ctx.fillText(h.kind === 'split' ? SCISSORS : '⋈', x, ny);
       tooltip(ctx, x + 10, L.numTop - 4, h.kind === 'split' ? 'split here' : 'merge');

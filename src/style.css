@@ -408,7 +408,11 @@ body.at-table #drawer.leaving { height: 0; }
    grows a little and brightens; let go there, the fabric drops in and the can bobs. Pressed, it
    opens a window right above itself: what is inside (press one to put it back) and Empty bin,
    which asks once more. */
-body.at-table .thread-tool { display: none; }
+/* #panel in the selector: #clear's own display rule would otherwise win and leave it standing,
+   greyed, on a row of its own on narrow screens. On the table the narrow toolbar's first line
+   break goes too, so the brand and Play sit straight over the tempo. (neg2sode, 16 Dec 2026) */
+body.at-table #panel .thread-tool { display: none; }
+body.at-table #panel::before { display: none; }
 #bin-wrap { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 55; width: 70px; height: 79px; pointer-events: none;
   transition: transform 0.35s cubic-bezier(0.3, 1.2, 0.5, 1), visibility 0s; }
 /* The bin belongs to the table: going into a fabric it slides out past the right edge of the screen;
