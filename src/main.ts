@@ -2003,7 +2003,10 @@ function slideCards(anim: { from?: { id: number; rect: DOMRect } }, was: Map<num
     const old = anim.from?.id === id ? { x: anim.from.rect.left, y: anim.from.rect.top, lane: lane.offsetHeight } : was.get(id);
     if (!old) { c.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], opts); continue; }
     const dx = old.x - b.left, dy = old.y - (b.top + lane.offsetHeight);
-    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], opts);
+    // The one let go lands over its neighbours, as it was carried, and not under the one after it
+    // (level 2: over the cloths and bows, still under the tempo thread). Only while it slides.
+    const over = anim.from?.id === id ? { zIndex: 2 } : {};
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) c.animate([{ transform: `translate(${dx}px, ${dy}px)`, ...over }, { transform: 'none', ...over }], opts);
     if (old.lane !== lane.offsetHeight) {
       // The lane grows or shrinks from the cloth up; the number rides on top of it.
       lane.animate([{ height: `${old.lane}px`, marginTop: `${lane.offsetHeight - old.lane}px` }, { height: `${lane.offsetHeight}px`, marginTop: '0px' }], opts);
