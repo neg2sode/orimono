@@ -77,6 +77,13 @@ button.ghost { border-color: transparent; color: var(--dim); }
 .tempo.held.down .knob-mark.down { border-top-color: var(--accent); }
 .bpm span { transition: transform 0.15s, color 0.15s; transform-origin: center 70%; }
 .tempo.held .bpm span { transform: scale(1.07); color: var(--bright); }
+/* A tap of a tapped beat: the number and the knob answer it. */
+.knob.tapped .knob-body { animation: tap-knob 0.25s ease-out; }
+.bpm span.tapped { animation: tap-number 0.25s ease-out; }
+@keyframes tap-knob { from { stroke: var(--bright); } }
+@keyframes tap-number { from { transform: scale(1.12); color: var(--bright); } }
+@media (prefers-reduced-motion: reduce) { .bpm span.tapped { animation-name: tap-number-still; } }
+@keyframes tap-number-still { from { color: var(--bright); } }
 #bpm-input::placeholder { color: var(--secondary); }
 .bpm { display: flex; align-items: baseline; gap: 4px; min-width: 94px; } /* room for three digits and "playback", so the toolbar holds still */
 .bpm span { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }

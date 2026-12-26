@@ -22,6 +22,7 @@ import { burst } from './confetti';
 import { Scheduler } from './scheduler';
 import { Camera, Cloud } from './guide';
 import { store, storageProblem, whenStorageFails } from './storage';
+import { TapTempo } from './tap';
 import { NOTICE, type LinkOrFile, type NewerState } from './notices';
 
 const STORE_KEY = 'orimono.pattern.v1';
@@ -295,8 +296,8 @@ function updatePanel() {
   document.querySelector('.tempo')!.classList.toggle('local', listening());
   document.querySelector('.tempo')!.classList.toggle('own', !listening() && ownTempo());
   $('knob').title = listening()
-    ? 'Listening speed in here, counted in fibres. It does not change the tempo outside.'
-    : 'Tempo: drag up or right for faster, down or left for slower. Double-tap to type an exact value, like 72.5.';
+    ? 'Listening speed in here, counted in fibres: drag, or tap a steady beat. It does not change the tempo outside.'
+    : 'Tempo: drag up or right for faster, down or left for slower. Tap a steady beat to set it by feel. Double-tap the number to type.';
   if (fibre && zoomGoal === 1) {
     // Inside a region the readout is about the region: its fibres, and how long Play takes.
     const r = fibre.region, nT = r.t1 - r.t0 + 1, z = regionFactor(r);
@@ -1277,7 +1278,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
 }
 
 // Tempo knob: drag up or right for faster, down or left for slower (Shift for finer), scroll,
-// arrow keys, or double-tap the knob or the number to type. While held, ▲ / ▼ marks show which
+// arrow keys, or tap a steady beat on it (tap.ts). Double-tap the number to type. While held, ▲ / ▼ marks show which
 // way is which and the number lights up. The knob works on a log scale, so slow tempos get fine
 // control (about 3 px per BPM near 72, 1 px per BPM near 200), and it always lands on whole BPM.
 // Typing allows one decimal, on a number keypad.
@@ -1295,17 +1296,41 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     tempoBox.classList.toggle('down', next < was);
     setTempo(next);
   };
-  let startX = 0, startY = 0, startU = 0;
+  // A press counts as a tap the moment it lands, so tapping feels immediate. If it then moves past
+  // SLOP it was a drag after all: whatever the tap changed is put back, and the drag starts from there.
+  const SLOP = 5;
+  const taps = new TapTempo();
+  const digits = $('bpm');
+  let startX = 0, startY = 0, startU = 0, dragging = false, beforeTap = 0, lastTap = -1e9;
   knob.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     knob.setPointerCapture(e.pointerId);
     startX = e.clientX;
     startY = e.clientY;
-    startU = Math.log(tempoReading());
+    dragging = false;
+    beforeTap = tempoReading();
     history.begin();
-    hold(true);
+    // The marks show on a first press, but don't flicker with every tap of a run.
+    if (e.timeStamp - lastTap > 2000) hold(true);
+    lastTap = e.timeStamp;
+    const tapped = taps.tap(e.timeStamp);
+    if (tapped !== null) setTempo(clampBpm(Math.round(tapped)));
+    // Each tap is answered by a beat of the number, also the first two, which set nothing yet.
+    for (const el of [knob, digits]) { el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); }
   });
   knob.addEventListener('pointermove', (e) => {
     if (!knob.hasPointerCapture(e.pointerId)) return;
+    if (!dragging) {
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) <= SLOP) return;
+      dragging = true;
+      taps.reset();
+      lastTap = -1e9;
+      setTempo(beforeTap);
+      startX = e.clientX; // from here, so the tempo doesn't jump
+      startY = e.clientY;
+      startU = Math.log(beforeTap);
+      hold(true);
+    }
     // Up and right both count as faster, so a drag along the top of the knob works too.
     const px = (startY - e.clientY) + (e.clientX - startX);
     change(toBpm(startU + px * LOG_PER_PX * (e.shiftKey ? 0.25 : 1)));
@@ -1345,10 +1370,10 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     input.focus(); // straight from the tap, so a phone's keypad comes up
   };
   // Double-tap, the same with a finger or a mouse: two short presses close together in time and
-  // place. A single tap does nothing, so tapping around never brings up a keyboard.
+  // place. A single tap does nothing, so tapping around never brings up a keyboard. Only on the
+  // number: on the knob, taps are the beat.
   // It opens on the second tap's click, which comes after the browser has moved focus for the tap
-  // (opening earlier, the knob takes focus back and the box closes) and still counts as a tap,
-  // so a phone shows its keypad.
+  // and still counts as a tap, so a phone shows its keypad.
   const doubleTap = (el: HTMLElement) => {
     let downX = 0, downY = 0, downT = 0, lastT = -1e9, lastX = 0, lastY = 0, second = false;
     el.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; downT = e.timeStamp; });
@@ -1360,7 +1385,6 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     });
     el.addEventListener('click', () => { if (second) { second = false; openInput(); } });
   };
-  doubleTap(knob);
   doubleTap(document.querySelector<HTMLElement>('.bpm')!);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') input.blur();
