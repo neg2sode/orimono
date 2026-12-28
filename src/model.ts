@@ -521,7 +521,7 @@ export function recolour(p: Pattern, run: number): Pattern {
 
 export function setBpm(p: Pattern, bpm: number): Pattern {
   const q = clone(p);
-  q.bpm = Math.round(bpm * 10) / 10; // the knob gives whole BPM; typing allows one decimal
+  q.bpm = Math.round(bpm * 10) / 10; // dragging gives whole BPM; typing and a long run of taps allow one decimal
   return q;
 }
 

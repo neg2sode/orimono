@@ -275,6 +275,8 @@ function tempoScale() {
 /** The open fabric plays at its own tempo if its tie is cut; out on the table the knob is always the table's. */
 const ownTempo = () => !tableOpen && items[cur].bpm !== null;
 const baseBpm = () => (tableOpen ? projectBpm : bpmOf(items[cur]));
+/** During a long steady run of taps the decimal always shows (120.0 too), so the toolbar doesn't shift from tap to tap. */
+let fineTaps = false;
 const tempoReading = () => Math.round((listening() ? localBpm ?? baseBpm() : baseBpm()) * tempoScale() * 10) / 10;
 function setTempo(reading: number) {
   if (listening()) { localBpm = reading / tempoScale(); updatePanel(); }
@@ -292,7 +294,7 @@ scheduler.bpm = () => (fibre && zoomGoal === 1 && !scheduler.looping ? localBpm 
 function updatePanel() {
   const p = pattern();
   const shown = tempoReading(), real = shown / tempoScale();
-  $('bpm').textContent = shown.toFixed(shown % 1 ? 1 : 0);
+  $('bpm').textContent = shown.toFixed(shown % 1 || fineTaps ? 1 : 0);
   document.querySelector('.tempo')!.classList.toggle('local', listening());
   document.querySelector('.tempo')!.classList.toggle('own', !listening() && ownTempo());
   $('knob').title = listening()
@@ -1281,7 +1283,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
 // arrow keys, or tap a steady beat on it (tap.ts). Double-tap the number to type. While held, ▲ / ▼ marks show which
 // way is which and the number lights up. The knob works on a log scale, so slow tempos get fine
 // control (about 3 px per BPM near 72, 1 px per BPM near 200), and it always lands on whole BPM.
-// Typing allows one decimal, on a number keypad.
+// A long steady run of taps settles to one decimal; typing allows one too, on a number keypad.
 {
   const knob = $('knob'), tempoBox = document.querySelector<HTMLElement>('.tempo')!;
   const LOG_PER_PX = 0.0045; // change in ln(BPM) per pixel dragged
@@ -1301,6 +1303,12 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
   const SLOP = 5;
   const taps = new TapTempo();
   const digits = $('bpm');
+  let fineTimer = 0;
+  const showFine = (on: boolean) => {
+    window.clearTimeout(fineTimer);
+    fineTaps = on;
+    if (on) fineTimer = window.setTimeout(() => { fineTaps = false; updatePanel(); }, 2000); // the run is over
+  };
   let startX = 0, startY = 0, startU = 0, dragging = false, beforeTap = 0, lastTap = -1e9;
   knob.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
@@ -1314,7 +1322,8 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     if (e.timeStamp - lastTap > 2000) hold(true);
     lastTap = e.timeStamp;
     const tapped = taps.tap(e.timeStamp);
-    if (tapped !== null) setTempo(clampBpm(Math.round(tapped)));
+    showFine(taps.fine);
+    if (tapped !== null) setTempo(clampBpm(tapped));
     // Each tap is answered by a beat of the number, also the first two, which set nothing yet.
     for (const el of [knob, digits]) { el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); }
   });
@@ -1324,6 +1333,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
       if (Math.hypot(e.clientX - startX, e.clientY - startY) <= SLOP) return;
       dragging = true;
       taps.reset();
+      showFine(false);
       lastTap = -1e9;
       setTempo(beforeTap);
       startX = e.clientX; // from here, so the tempo doesn't jump

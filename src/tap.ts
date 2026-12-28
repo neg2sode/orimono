@@ -4,15 +4,24 @@
 const PAUSE_MS = 2000;
 /** The tempo is set from the third tap: two may be a stray double-tap, and the tempo has no undo. */
 const ENOUGH = 3;
-/** Only the latest taps count, so a tempo that drifts is followed. */
-const KEEP = 8;
+/** From this many steady taps the tempo is given to 0.1 BPM; before that, uneven fingers would only make the decimal flicker. */
+const FINE = 16;
+/** At most this many of the latest taps count. */
+const KEEP = 32;
+/** The latest few always count; an older one only while it still lies on the line through the rest (within
+ *  STRAY of a beat), so a tempo that drifts is followed. */
+const RECENT = 8;
+const STRAY = 0.06;
 /** A gap this many times longer or shorter than the run's own is a new tempo, or a missed tap. */
 const OFF = 1.5;
 
 export class TapTempo {
   private times: number[] = [];
 
-  /** Take a tap at `t` (ms). Gives the tempo in BPM, or null while there are too few taps to tell. */
+  /** Whether the run is long and steady enough to be read to 0.1 BPM. */
+  get fine() { return this.times.length >= FINE; }
+
+  /** Take a tap at `t` (ms). Gives the tempo in BPM (whole, or to 0.1 once `fine`), or null while there are too few taps to tell. */
   tap(t: number): number | null {
     const last = this.times.at(-1);
     if (last !== undefined) {
@@ -26,10 +35,20 @@ export class TapTempo {
     }
     this.times.push(t);
     if (this.times.length > KEEP) this.times.shift();
-    return this.times.length < ENOUGH ? null : 60000 / this.beat();
+    while (this.times.length > RECENT && this.oldestStrays()) this.times.shift();
+    if (this.times.length < ENOUGH) return null;
+    const bpm = 60000 / this.beat();
+    return this.fine ? Math.round(bpm * 10) / 10 : Math.round(bpm);
   }
 
   reset() { this.times = []; }
+
+  /** Whether the oldest tap is off the line through them all: it belongs to a tempo since left behind. */
+  private oldestStrays() {
+    const n = this.times.length, first = this.times[0], beat = this.beat();
+    const mean = this.times.reduce((sum, t) => sum + (t - first), 0) / n;
+    return Math.abs(mean - beat * (n - 1) / 2) > STRAY * beat;
+  }
 
   /** The length of a beat in ms: the best straight line through the taps, so no single uneven one counts for much. */
   private beat() {

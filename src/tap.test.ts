@@ -12,6 +12,23 @@ describe('tap tempo', () => {
     const wobble = [0, 12, -10, 8, -12, 10, -6, 4];
     expect(Math.abs(run(wobble.map((w, i) => 1000 + i * 500 + w)).at(-1)! - 120)).toBeLessThanOrEqual(1);
   });
+  it('gives one decimal from the 16th tap', () => {
+    const tt = new TapTempo();
+    const got = Array.from({ length: 16 }, (_, i) => tt.tap(1000 + i * (60000 / 93.4)));
+    expect(got[14]).toBe(93);
+    expect(tt.fine).toBe(true);
+    expect(got[15]).toBe(93.4);
+  });
+  it('drops back to whole BPM when the tempo moves, then settles on the new one', () => {
+    const tt = new TapTempo();
+    let t = 0;
+    for (let i = 0; i < 24; i++) tt.tap(t += 500);
+    expect(tt.fine).toBe(true);
+    const got: (number | null)[] = [], fine: boolean[] = [];
+    for (let i = 0; i < 24; i++) { got.push(tt.tap(t += 60000 / 110.5)); fine.push(tt.fine); }
+    expect(fine).toContain(false);
+    expect(got.at(-1)).toBe(110.5);
+  });
   it('starts again after a pause', () => {
     expect(run([0, 500, 1000, 4000, 4400, 4800])).toEqual([null, null, 120, null, null, 150]);
   });
