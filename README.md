@@ -64,7 +64,7 @@ The button at the top right shows where you are and where a press takes you.
   Play to hear just that region once, and use the tempo knob to listen slower. Press outside, or Esc, to come back.
   Out among the threads a region shows as a soft patch: press it to go in.
 - **Fabrics:** one whole screen of threads is a fabric. Press the right half of the button to zoom out to the table,
-  where fabrics lie side by side in playing order, each as wide as it is long in time. Click a fabric to go in; click
+  where fabrics lie side by side in playing order, each as wide as it is long in time. Split cells show their fibres. Click a fabric to go in; click
   its number to pick it; drag it by its number or its cloth to move it (on a touchscreen, rest a finger on the cloth
   first). On a computer, ⌘/Shift-click or drag a box over the bare table to pick several, ⌘A for all. The dashed "+"
   adds a new fabric of four threads and goes straight into it.
@@ -72,6 +72,9 @@ The button at the top right shows where you are and where a press takes you.
   look inside and put one back where it was; Empty bin (it asks once more) is the only way anything is gone for good.
   Play runs a shuttle through all of them, round and round, from wherever the shuttle rests (drag it to choose).
   Among the threads, the left half of the button slides on to the next fabric.
+- **Playing the table:** Play on the table runs through every fabric, round and round. Go into one and the music
+  carries on unbroken, and the view slides on to the next fabric when the music gets there. It waits while you are
+  in the middle of something (drawing, a selection, inside a region). To loop one fabric, press Stop and then Play inside it.
 - **Tempo on the table:** the thread along the top carries the table's tempo to every fabric through a tie with a
   bow. Pick a fabric's number, then press its bow to cut it: that fabric keeps a tempo of its own, set inside it
   with the tempo knob. Press again to tie it back. (Unpicked, the bow is just there to be plucked.)

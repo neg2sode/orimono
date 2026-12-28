@@ -168,9 +168,11 @@ function setRowMix(tag: RowTag, change: Partial<RowMix>) {
   engine.setMix(mix);
   save();
 }
-// What is playing: usually the open fabric; out on the table, each fabric in turn.
+// What is playing: the open fabric, or (touring) each fabric on the table in turn. Playing tours
+// once it has been out on the table, and goes on touring inside a fabric, until Stop.
 let playId = items[cur].id;
-const scheduler = new Scheduler(engine, () => items.find((it) => it.id === playId)?.history.current ?? pattern());
+let touring = false;
+const scheduler = new Scheduler(engine, () => items.find((it) => it.id === playId)?.history.current ?? pattern(), () => playId);
 const renderer = new Renderer(canvas);
 
 const view: ViewState = {
@@ -348,6 +350,7 @@ function togglePlay() {
   if (!scheduler.playing && (['interrupted', 'closed'].includes(state) || (state === 'suspended' && soundStuck))) engine.renew();
   if (!scheduler.playing) clearSoundNote();
   stopSwells();
+  touring = !scheduler.playing && tableOpen;
   if (scheduler.playing) {
     scheduler.stop();
     view.playheadId = null;
@@ -551,7 +554,7 @@ scheduler.onLoop = (time) => {
   swellStop(time);
   guideRound(time);
   hintRound(time);
-  if (!tableOpen || items.length < 2) return;
+  if (!touring || items.length < 2) return;
   const i = items.findIndex((it) => it.id === playId);
   playId = items[(i + 1) % items.length].id;
   window.setTimeout(markPlaying, Math.max(0, (time - engine.ctx.currentTime) * 1000));
@@ -1588,8 +1591,8 @@ let sliding = false;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DIVE = { duration: 520, easing: 'cubic-bezier(.65,0,.35,1)' };
 
-/** Open fabric i among the threads. If something is playing, it carries straight on with this fabric. */
-function switchTo(i: number) {
+/** Open fabric i among the threads. Playing cuts to it, unless the music is to be left alone. */
+function switchTo(i: number, leaveMusic = false) {
   cur = Math.max(0, Math.min(items.length - 1, i));
   history = items[cur].history;
   clearSelection();
@@ -1597,7 +1600,7 @@ function switchTo(i: number) {
   view.playheadId = null;
   view.hover = { kind: 'none' };
   view.hoverRegion = null;
-  if (scheduler.playing && playId !== items[cur].id) {
+  if (scheduler.playing && playId !== items[cur].id && !leaveMusic) {
     scheduler.stop();
     playId = items[cur].id;
     scheduler.start();
@@ -1607,8 +1610,8 @@ function switchTo(i: number) {
   save();
 }
 
-// On the table a fabric is drawn as plain cloth: strings, beads and group colours, nothing
-// else. Its width is its length in time, so a thread is as wide in one fabric as in the next
+// On the table a fabric is drawn as plain cloth: strings, fibres, beads and group colours,
+// nothing else. Its width is its length in time, so a thread is as wide in one fabric as in the next
 // (at the same tempo), and the shuttle crosses every fabric at one steady speed.
 const CLOTH_H = 150, CLOTH_BAND = 5;
 const clothPad = (cw: number) => Math.min(4, cw * 0.3); // how far inside its cell a string sits
@@ -1630,6 +1633,19 @@ function drawCloth(cv: HTMLCanvasElement, p: Pattern, w: number, h = CLOTH_H) {
     ctx.globalAlpha = 0.85;
     ctx.fillRect(x0 + 0.5, h - CLOTH_BAND + 1, x1 - x0 - 1, CLOTH_BAND - 1);
   }
+  // Split cells: the soft patch and fine strings they have in the grid, notes or not. Where the
+  // cloth is so small that the fibres would run together, they grow fainter.
+  p.threads.forEach((t, i) => {
+    ctx.fillStyle = PALETTE[p.groups[t.group].colour].hex;
+    ROWS.forEach((row, ri) => {
+      const z = t.lanes[row]?.zoom ?? 1;
+      if (z < 2) return;
+      ctx.globalAlpha = 0.12;
+      ctx.fillRect(i * cw, ri * rh + 0.5, cw, rh - 1);
+      ctx.globalAlpha = 0.5 * Math.min(1, cw / z / 3);
+      for (let k = 1; k < z; k++) ctx.fillRect(i * cw + pad + (k * cw) / z - 0.375, (ri + 0.14) * rh, 0.75, rh * 0.72);
+    });
+  });
   const rMax = Math.max(1.2, Math.min(3.8, cw * 0.42, rh * 0.48));
   p.threads.forEach((t, i) => {
     const hex = PALETTE[p.groups[t.group].colour].hex, x = i * cw + pad;
@@ -1705,15 +1721,36 @@ function showShuttle(k: number, x: number, g: { y: number; h: number }, opacity:
 }
 const hideShuttle = (k: number) => shuttles[k].remove();
 
-function moveShuttle() {
-  for (const f of scheduler.due()) {
-    if (!f.start) continue;
-    const it = items.find((x) => x.history.current === f.of);
-    const index = it ? f.of.threads.findIndex((t) => t.id === f.threadId) : -1;
-    if (!it || index < 0) continue;
-    if (shuttleAt && (shuttleAt.id !== it.id || index < shuttleAt.index)) cameFrom = { id: shuttleAt.id, time: f.time };
-    shuttleAt = { id: it.id, index, time: f.time };
+/** The moments that have just come up. The shuttle's place is kept from them in every view. */
+function hear() {
+  const fired = scheduler.due();
+  for (const f of fired) {
+    const index = f.start ? f.of.threads.findIndex((t) => t.id === f.threadId) : -1;
+    if (index < 0) continue;
+    if (shuttleAt && (shuttleAt.id !== f.fabric || index < shuttleAt.index)) cameFrom = { id: shuttleAt.id, time: f.time };
+    if (shuttleAt?.id === items[cur].id && f.fabric !== shuttleAt.id) followDue = true;
+    shuttleAt = { id: f.fabric, index, time: f.time };
   }
+  return fired;
+}
+
+// Inside a fabric while the whole table plays: when the music runs off the end of the fabric in
+// view, the view slides on with it. Not in the middle of something: then the view stays, and
+// follows the next time the music leaves this fabric. (neg2sode, 28 Dec 2026)
+let followDue = false;
+const EDITING_MS = 1500; // notes tapped in one after another count as the middle of something
+const midway = () => !!gesture || anySel() || !!fibre || welcoming || performance.now() - lastEditAt < EDITING_MS
+  || !!document.querySelector('dialog[open], .tempo.held, #bpm-input:not([hidden]), #menu:not([hidden]), #new-pop:not([hidden]), #zoom-pop:not([hidden]), .parcel-cloth');
+function followMusic() {
+  if (!followDue || tableBusy || sliding) return; // on the way in, or still sliding: right after
+  followDue = false;
+  const to = items.findIndex((it) => it.id === shuttleAt?.id);
+  if (touring && scheduler.playing && to >= 0 && to !== cur && !midway()) slideTo(to, true);
+}
+
+function moveShuttle() {
+  hear();
+  followDue = false; // out on the table everything is in view
   if (!cardEls().length) return;
   const i = shuttleAt ? items.findIndex((it) => it.id === shuttleAt!.id) : -1;
   if (!scheduler.playing || !shuttleAt || i < 0 || shuttleDrag) {
@@ -2805,6 +2842,7 @@ function openTable() {
   seen = true;
   save();
   tableOpen = tableBusy = true;
+  touring = scheduler.playing; // from here on the whole table plays
   diveSize = { w: stage.clientWidth, h: stage.clientHeight }; // as it is now, before the drawer comes
   pickOnly(cur);
   table.hidden = false;
@@ -2827,12 +2865,12 @@ function openTable() {
   updateLevel();
 }
 
-/** Go into fabric i: its card grows until it is the grid. */
+/** Go into fabric i: its card grows until it is the grid. The table plays on, unbroken. */
 function closeTable(i: number) {
   if (!tableOpen || tableBusy) return;
   closeBin();
   tableBusy = true;
-  switchTo(i);
+  switchTo(i, true);
   // The drawer belongs to the table: it slides away the moment the way in begins, not on
   // arrival. (The grid and its card both sit below it, so they move up together.)
   drawer.classList.add('leaving');
@@ -2857,9 +2895,15 @@ function closeTable(i: number) {
 }
 
 /** On to the next fabric (after the last comes the first): the grid slides away to the left
- * and the next one slides in. If it is playing, the next fabric starts at once. */
+ * and the next one slides in. If it is playing, the next fabric starts at once (and if the
+ * whole table is playing, it goes on from there). */
 function nextFabric() {
   if (items.length < 2 || tableOpen || tableBusy || sliding || fibre || diving()) return;
+  slideTo((cur + 1) % items.length);
+}
+
+/** Slide fabric i in from the right. */
+function slideTo(i: number, leaveMusic = false) {
   sliding = true;
   const snap = document.createElement('canvas');
   snap.width = canvas.width;
@@ -2868,7 +2912,7 @@ function nextFabric() {
   snap.style.cssText = `position:absolute;left:0;top:0;width:${canvas.style.width};height:${canvas.style.height};z-index:3;pointer-events:none`;
   stage.append(snap);
   stage.style.overflowX = 'hidden';
-  switchTo((cur + 1) % items.length);
+  switchTo(i, leaveMusic);
   markPlaying();
   tick();
   const done = () => { snap.remove(); stage.style.overflowX = ''; sliding = false; };
@@ -3243,6 +3287,8 @@ function swingOf(row: RowTag, cell: number) {
 function tick() {
   guideWatch();
   if (tableOpen && !tableBusy) { moveShuttle(); return; } // the grid is out of sight
+  const fired = hear();
+  followMusic();
   const real = pattern();
   const nowMs = performance.now(), dt = Math.min(100, nowMs - lastFrame);
   lastFrame = nowMs;
@@ -3262,8 +3308,9 @@ function tick() {
     fibre ? { region: fibre.region, u: ease(zoomU) } : undefined);
   if (stripAnchor && !gesture) view.hover = hitTest(layout, p, stripAnchor.x, stripAnchor.y);
   const cell = threadSeconds(scheduler.bpm?.() ?? projectBpm);
-  for (const f of playId !== items[cur].id ? [] : scheduler.due()) {
-    if (f.start) view.playheadId = f.threadId;
+  for (const f of fired) {
+    if (f.start) view.playheadId = f.fabric === items[cur].id ? f.threadId : null; // playing elsewhere on the table
+    if (f.fabric !== items[cur].id) continue;
     // A note sets its string swinging: the thread's string for a note on the beat, and the
     // fibre's own fine string for a note between the beats.
     const swing = (row: RowTag) => swingOf(row, cell);

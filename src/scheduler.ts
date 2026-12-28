@@ -20,6 +20,8 @@ export interface Fired {
   hits: { row: RowTag; v: number; slot: number; zoom: number }[];
   /** The pattern this moment belongs to (thread ids repeat from one fabric to the next). */
   of: Pattern;
+  /** Which fabric that is (its id). */
+  fabric: number;
 }
 
 export class Scheduler {
@@ -52,7 +54,7 @@ export class Scheduler {
   /** How long one thread of the playing pattern lasts, in seconds. */
   threadDur() { return threadSeconds(this.tempo(this.pattern())); }
 
-  constructor(private engine: Engine, private pattern: () => Pattern) {}
+  constructor(private engine: Engine, private pattern: () => Pattern, private fabric: () => number = () => 0) {}
 
   /** Loop the whole pattern (from thread `at`), or with `once` play threads from..to (indices, and only `rows`) a single time. */
   start(once?: { from: number; to: number; rows?: readonly RowTag[] }, at = 0) {
@@ -111,7 +113,7 @@ export class Scheduler {
       const moments = new Map<number, Fired>();
       const at = (f: number) => {
         let m = moments.get(f);
-        if (!m) moments.set(f, (m = { time: this.threadTime + f * dur, threadId: thread.id, start: f === 0, hits: [], of: p }));
+        if (!m) moments.set(f, (m = { time: this.threadTime + f * dur, threadId: thread.id, start: f === 0, hits: [], of: p, fabric: this.fabric() }));
         return m;
       };
       if (this.booked === 0) { at(0); this.onThread?.(thread.id, this.threadTime); }
