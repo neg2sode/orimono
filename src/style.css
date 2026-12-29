@@ -320,14 +320,16 @@ body.at-table #drawer.leaving { height: 0; }
 .card-n { position: absolute; top: 0; width: 26px; height: 26px; border-radius: 50%; padding: 0; cursor: grab; touch-action: none; font-weight: 600; font-size: 12px; background: var(--bg); border-color: var(--text); z-index: 1; }
 .card.sel .card-n { background: var(--bright); color: var(--bg); border-color: var(--bright); }
 .card.cut .card-n { border-color: var(--dim); }
-/* The tie and its bow. Cut, the bow comes undone and the two ends swing loose. */
+/* The tie and its bow. Cut, the bow comes undone and the tie lets go of the tempo
+   thread: it hangs loose from the number, in a soft wave (drawn in main.ts). */
 .tie-art { position: absolute; top: 26px; overflow: visible; pointer-events: none; }
 .tie-art path, .tie-art circle { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; }
 .tie-art circle { fill: var(--text); stroke: none; }
-.tie-art .tie-up, .tie-art .tie-down, .tie-art .bow { transform-box: view-box; transition: transform 0.5s cubic-bezier(0.3, 1.9, 0.5, 1), opacity 0.2s, stroke 0.3s; }
+.tie-art .tie-up, .tie-art .tie-down { transition: opacity 0.2s, stroke 0.3s; }
+.tie-art .bow { transform-box: view-box; transition: transform 0.5s cubic-bezier(0.3, 1.9, 0.5, 1), opacity 0.2s; }
 .card.cut .tie-art .bow { transform: scale(0) rotate(40deg); opacity: 0; transition: transform 0.25s ease-in, opacity 0.25s; }
-.card.cut .tie-art .tie-up { transform: rotate(-14deg) scaleY(0.82); stroke: var(--dim); }
-.card.cut .tie-art .tie-down { transform: rotate(22deg) scaleY(0.6); }
+.card.cut .tie-art .tie-up { stroke: var(--dim); }
+.card.cut .tie-art .tie-down { opacity: 0; }
 .tie { position: absolute; width: 26px; height: 20px; border: none; border-radius: 50%; padding: 0; background: none; z-index: 1; cursor: grab; touch-action: none; }
 .card.sel .tie { cursor: pointer; }
 .card.sel .tie:hover { background: #ffffff14; }

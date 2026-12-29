@@ -1787,7 +1787,8 @@ function startPlace() {
 function clothAt(i: number) {
   const card = cardEls()[i], pic = card.querySelector<HTMLElement>('.card-pic')!, n = items[i].history.current.threads.length;
   const cw = pic.offsetWidth / n;
-  return { left: card.offsetLeft, right: card.offsetLeft + pic.offsetWidth, y: card.offsetTop + pic.offsetTop, h: pic.offsetHeight, cw, pad: clothPad(cw), n };
+  const by = growShift.get(card), left = card.offsetLeft + (by?.x ?? 0); // still growing: where it is drawn now, so the shuttle rides along
+  return { left, right: left + pic.offsetWidth, y: card.offsetTop + pic.offsetTop + (by?.y ?? 0), h: pic.offsetHeight, cw, pad: clothPad(cw), n };
 }
 
 function showShuttle(k: number, x: number, g: { y: number; h: number }, opacity: number, onCloth: boolean, trail: boolean) {
@@ -1994,14 +1995,52 @@ let flipNext: { from?: { id: number; rect: DOMRect } } | null = null;
 let carry: { id: number; ids: number[]; to: number; el: HTMLElement; faint: boolean } | null = null;
 const flip = (from?: { id: number; rect: DOMRect }) => { flipNext = { from }; };
 
+// A fabric tied to the table's tempo again takes the length it has there: the bow starts to tie,
+// and a moment later its cloth eases out (or in) to its new length, and everything after it moves along, onto
+// another line if need be. If it was the longest, the whole table's scale changes, and every cloth
+// eases. The table may be drawn afresh at any moment meanwhile (a pick, a drag, the knob): the
+// easing then goes on from what was on screen. (neg2sode, 29 Dec 2026)
+const TIE_MS = 90, GROW_MS = 520, BOW_MS = 500; // BOW_MS: as .bow's transition in style.css
+let tiedAt: { id: number; t: number } | null = null; // the bow being tied: it goes on springing when the table is drawn afresh
+let growDue: number | null = null; // the fabric just tied, its new length not shown yet
+let growTimer = 0;
+let growth: { id: number; end: number; frame: number } | null = null; // the easing under way
+const growShift = new WeakMap<HTMLElement, { x: number; y: number }>(); // how far a card is drawn from its place
+type Was = Map<number, { x: number; y: number; w: number; lane: number }>;
+const ADD = -1; // the "+" at the end, among the fabrics' ids
+/** Leave the easing where it is. */
+function stopGrowth() {
+  window.clearTimeout(growTimer);
+  if (growth) cancelAnimationFrame(growth.frame);
+  growth = growDue = null;
+}
+function growSoon(id: number) {
+  growDue = id;
+  window.clearTimeout(growTimer);
+  const go = () => {
+    if (growDue === null) return; // shown already, by another drawing of the table
+    if (!tableOpen || tableBusy) return stopGrowth();
+    if (tablePressed) { growTimer = window.setTimeout(go, 100); return; } // drawing afresh would drop what is held
+    renderTable();
+  };
+  growTimer = window.setTimeout(go, still() ? 0 : TIE_MS);
+}
+let tablePressed = false;
+cards.addEventListener('pointerdown', () => { tablePressed = true; }, true);
+for (const up of ['pointerup', 'pointercancel']) window.addEventListener(up, () => { tablePressed = false; }, true);
+
 function renderTable() {
   const scroll = table.scrollTop;
-  const anim = flipNext && !still() && !tableBusy ? flipNext : null;
+  const moves = !still() && !tableBusy;
+  const anim = moves ? flipNext : null;
   flipNext = null;
-  const was = new Map<number, { x: number; y: number; lane: number }>();
-  if (anim) for (const c of cardEls()) {
-    const id = Number(c.dataset.id), lane = c.querySelector<HTMLElement>('.lane');
-    if (c.dataset.id && lane) { const b = c.getBoundingClientRect(); was.set(id, { x: b.left, y: b.top + lane.offsetHeight, lane: lane.offsetHeight }); }
+  const grow = moves && (growDue !== null || growth)
+    ? { id: growDue ?? growth!.id, ms: growDue !== null ? GROW_MS : Math.max(1, growth!.end - performance.now()) } : null;
+  stopGrowth();
+  const was: Was = new Map(), oldThread = grow ? cards.querySelector<SVGElement>('.tempo-thread:not(.old)') : null;
+  if (anim || grow) for (const c of cardEls()) {
+    const pic = c.querySelector<HTMLElement>('.card-pic, .card-add')!, b = c.getBoundingClientRect();
+    was.set(c.dataset.id ? Number(c.dataset.id) : ADD, { x: b.left, y: b.top + pic.offsetTop, w: pic.offsetWidth, lane: c.querySelector<HTMLElement>('.lane')?.offsetHeight ?? 0 });
   }
   // While a fabric is carried, the table is drawn as it will be if it is let go now: the carried
   // fabric's stand-in sits (faint) where it would land, numbered as it would be, and the others
@@ -2039,16 +2078,16 @@ function renderTable() {
     n.style.left = `${x0 - 13}px`;
     n.textContent = String(i + 1);
     // The tie from the number down to the table's tempo thread, with a bow in it, clear of both
-    // the number and the shuttle. Cut the bow and the fabric keeps a tempo of its own; tie it
-    // again and it follows the table's.
+    // the number and the shuttle. Cut the bow and the fabric keeps a tempo of its own: the tie lets
+    // go of the table's thread and hangs loose from the number. Tie it again and it follows the table's.
     const c = H - 28; // the bow's height on the tie
     const art = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     art.setAttribute('class', 'tie-art');
     art.setAttribute('width', '32');
     art.setAttribute('height', String(H));
     art.style.left = `${x0 - 16}px`;
-    art.innerHTML = `<path class="tie-up" d="M16 0 V${c - 3}" style="transform-origin:16px 0"/>`
-      + `<path class="tie-down" d="M16 ${c + 3} V${H}" style="transform-origin:16px ${H}px"/>`
+    art.innerHTML = `<path class="tie-up" d="M16 0 V${c - 3}"/>`
+      + `<path class="tie-down" d="M16 ${c + 3} V${H}"/>`
       + `<g class="bow" style="transform-origin:16px ${c}px"><path d="M16 ${c} C7 ${c - 9} 2 ${c + 2} 16 ${c} C30 ${c + 2} 25 ${c - 9} 16 ${c}"/><circle cx="16" cy="${c}" r="2.2"/></g>`;
     const tie = document.createElement('button');
     tie.className = 'tie';
@@ -2085,8 +2124,37 @@ function renderTable() {
       };
       step();
     };
+    /** The tie let go of the table's thread by k (0 tied, 1 hanging free from the number in a soft
+     * wave, its end clear of the shuttle), and swung sideways by sway px at its end. */
+    const hang = (k: number, sway = 0) => {
+      const e = c - 3 + (H - 11 - (c - 3)) * k, x = (wave: number, part: number) => (16 + wave * k + sway * part).toFixed(2), y = (part: number) => (e * part).toFixed(2);
+      up.setAttribute('d', `M16 0 C16 ${y(0.16)} ${x(3, 0.1)} ${y(0.26)} ${x(3, 0.25)} ${y(0.42)} C${x(3, 0.45)} ${y(0.62)} ${x(-3, 0.6)} ${y(0.68)} ${x(-2.5, 1)} ${y(1)}`);
+      down.setAttribute('d', `M16 ${c + 3 + (H - c - 3) * k} V${H}`);
+    };
+    const rest = () => { cancelAnimationFrame(spring); if (it.bpm === null) pull(0); else hang(1); };
+    /** Cut: the tie drops and swings until it hangs still. Tied: it is drawn up straight again. */
+    const swing = (t0 = performance.now()) => {
+      cancelAnimationFrame(spring);
+      const cut = it.bpm !== null;
+      const step = () => {
+        const t = (performance.now() - t0) / 1000;
+        if (t > (cut ? 1.4 : 0.25) || still()) return rest();
+        const gone = 1 - (1 - Math.min(1, t / (cut ? 0.35 : 0.25))) ** 3;
+        hang(cut ? gone : 1 - gone, cut ? 7 * Math.exp(-t / 0.3) * Math.sin(2 * Math.PI * 1.8 * t) : 0);
+        spring = requestAnimationFrame(step);
+      };
+      step();
+    };
+    rest();
+    if (tiedAt?.id === it.id && it.bpm === null && !still()) {
+      const into = performance.now() - tiedAt.t;
+      if (into < BOW_MS) {
+        swing(tiedAt.t);
+        bow.animate([{ transform: 'scale(0) rotate(40deg)', opacity: 0 }, { transform: 'scale(1) rotate(0deg)', opacity: 1 }], { duration: BOW_MS, easing: 'cubic-bezier(0.3, 1.9, 0.5, 1)' }).currentTime = into;
+      }
+    }
     let px = 0, pulled = 0, moved = false, touch = false, armed = 0;
-    tie.addEventListener('pointerdown', (e) => { tie.setPointerCapture(e.pointerId); touch = e.pointerType === 'touch'; px = e.clientX; pulled = 0; moved = false; cancelAnimationFrame(spring); e.stopPropagation(); });
+    tie.addEventListener('pointerdown', (e) => { tie.setPointerCapture(e.pointerId); touch = e.pointerType === 'touch'; px = e.clientX; pulled = 0; moved = false; rest(); e.stopPropagation(); });
     tie.addEventListener('pointermove', (e) => {
       if (!tie.hasPointerCapture(e.pointerId) || it.bpm !== null) return;
       if (Math.abs(e.clientX - px) > 3) moved = true;
@@ -2108,10 +2176,12 @@ function renderTable() {
       pull(0);
       it.bpm = it.bpm === null ? projectBpm : null;
       card.classList.toggle('cut', it.bpm !== null);
+      tiedAt = it.bpm === null ? { id: it.id, t: performance.now() } : null;
+      swing();
       label();
       save();
       updatePanel();
-      if (it.bpm === null) window.setTimeout(() => { if (tableOpen && !tableBusy) renderTable(); }, 560);
+      if (it.bpm === null || growDue !== null) growSoon(it.id); // (cut again at once: it still has the table's length to take)
     });
     tie.addEventListener('click', (e) => e.stopPropagation());
     lane.append(art, tie, n);
@@ -2123,7 +2193,7 @@ function renderTable() {
     card.append(lane, pic);
     if (!standIn) dragCard(card, i);
     cards.append(card);
-    drawCloth(pic, it.history.current, w);
+    if (!grow) drawCloth(pic, it.history.current, w); // easing: growCards draws each once, at the width it starts from
   });
   // The working edge: where new cloth is made.
   const add = document.createElement('div');
@@ -2138,7 +2208,8 @@ function renderTable() {
   drawThread();
   renderShelf();
   table.scrollTop = scroll;
-  if (anim) slideCards(anim, was);
+  if (grow) growCards(grow, anim, was, oldThread, table.scrollTop - scroll);
+  else if (anim) slideCards(anim, was);
   markPlaying();
   cards.classList.toggle('many', picks.size > 1);
   updatePanel();
@@ -2147,7 +2218,7 @@ function renderTable() {
 /** Slide each fabric from where it was (measured by its cloth's top-left, so a number rising
  * above it does not move the cloth) to where it is; ease each number's lane to its new height.
  * A fabric that was let go from a drag starts where its carried copy was; a new one fades in. */
-function slideCards(anim: { from?: { id: number; rect: DOMRect } }, was: Map<number, { x: number; y: number; lane: number }>) {
+function slideCards(anim: { from?: { id: number; rect: DOMRect } }, was: Was) {
   const opts = { duration: 320, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)' };
   for (const c of cardEls()) {
     if (!c.dataset.id) continue;
@@ -2164,6 +2235,74 @@ function slideCards(anim: { from?: { id: number; rect: DOMRect } }, was: Map<num
       lane.animate([{ height: `${old.lane}px`, marginTop: `${lane.offsetHeight - old.lane}px` }, { height: `${lane.offsetHeight}px`, marginTop: '0px' }], opts);
     }
   }
+}
+
+/** Ease every cloth from the length and place it had on screen to its new ones. The cloth is drawn
+ * anew at each width, so its threads spread apart (or draw together) and its beads stay round. */
+function growCards(grow: { id: number; ms: number }, anim: { from?: { id: number; rect: DOMRect } } | null, was: Was, oldThread: SVGElement | null, scrolled: number) {
+  const parts = cardEls().flatMap((card) => {
+    const id = card.dataset.id ? Number(card.dataset.id) : ADD, it = items.find((x) => x.id === id);
+    const pic = card.querySelector<HTMLElement>('.card-pic, .card-add')!, lane = card.querySelector<HTMLElement>('.lane');
+    const b = card.getBoundingClientRect(), w = pic.offsetWidth, laneH = lane?.offsetHeight ?? 0;
+    let old = was.get(id);
+    if (!old) { card.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 320 }); return []; }
+    const dropped = anim?.from?.id === id;
+    if (dropped) old = { ...old, x: anim!.from!.rect.left, y: anim!.from!.rect.top, lane: laneH };
+    const dx = old.x - b.left, dy = old.y - (b.top + pic.offsetTop);
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && old.w === w && old.lane === laneH) return [];
+    if (dropped) card.style.zIndex = '2'; // over its neighbours, as in slideCards
+    return [{ card, it, pic, lane, dx, dy, w, laneH, old, top: b.top, drawn: false }];
+  });
+  const foot = window.innerHeight;
+  // Out of sight a cloth is only stretched: a table of 99 fabrics stays quick.
+  const inView = (q: (typeof parts)[number], y: number) => q.top + y < foot + 100 && q.top + y + q.card.offsetHeight > -100;
+  for (const card of cardEls()) {
+    const it = items.find((x) => String(x.id) === card.dataset.id), q = parts.find((x) => x.card === card), pic = card.querySelector<HTMLCanvasElement>('.card-pic');
+    if (it && pic && (!q || q.old.w === q.w || !inView(q, q.dy))) drawCloth(pic, it.history.current, pic.offsetWidth);
+  }
+  if (!parts.length) return;
+  // The tempo thread is drawn for the new lines; if they differ, the old ones melt into it.
+  const thread = cards.querySelector<SVGElement>('.tempo-thread');
+  if (oldThread && thread && oldThread.querySelector('path')?.getAttribute('d') !== thread.querySelector('path')?.getAttribute('d')) {
+    oldThread.classList.add('old');
+    oldThread.style.transform = `translateY(${scrolled}px)`;
+    cards.prepend(oldThread);
+    thread.animate([{ opacity: 0 }, { opacity: 1 }], { duration: grow.ms });
+    void oldThread.animate([{ opacity: 1 }, { opacity: 0 }], { duration: grow.ms, fill: 'forwards' }).finished.then(() => oldThread.remove());
+  }
+  const at = table.scrollTop, me = { id: grow.id, end: performance.now() + grow.ms, frame: 0 };
+  growth = me;
+  let last = 0, gone = 0; // time is counted from the first frame shown, and a slow frame counts as a short one: no jumps
+  const step = (now: number) => {
+    if (last) gone += Math.min(34, now - last);
+    last = now;
+    me.end = performance.now() + grow.ms - gone;
+    const t = Math.min(1, gone / grow.ms), far = (1 - t) ** 3; // how much of the way is left
+    for (const part of parts) {
+      const { card, it, pic, lane, dx, dy, w, laneH, old } = part;
+      const x = dx * far, y = dy * far, wide = w + (old.w - w) * far;
+      card.style.transform = t < 1 ? `translate(${x}px, ${y}px)` : '';
+      if (t < 1) growShift.set(card, { x, y }); else { growShift.delete(card); card.style.zIndex = ''; }
+      if (old.w !== w) {
+        pic.style.width = it || t < 1 ? `${wide}px` : '';
+        if (it) {
+          const n = it.history.current.threads.length;
+          if (inView(part, y) || part.drawn) { drawCloth(pic as HTMLCanvasElement, it.history.current, wide); part.drawn = true; }
+          lane!.style.transform = t < 1 ? `translateX(${clothPad(wide / n) - clothPad(w / n)}px)` : ''; // the number stays above the first thread
+        }
+      }
+      if (lane && old.lane !== laneH) {
+        const tall = laneH + (old.lane - laneH) * far;
+        lane.style.height = `${tall}px`;
+        lane.style.marginTop = t < 1 ? `${laneH - tall}px` : '';
+      }
+    }
+    if (t < 1) { me.frame = requestAnimationFrame(step); return; }
+    growth = null;
+    // It may have moved to a line out of sight: follow it there, unless the table was scrolled meanwhile.
+    if (Math.abs(table.scrollTop - at) < 1 && !carry) cardEls().find((c) => c.dataset.id === String(me.id))?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  step(0);
 }
 
 // ---------------------------------------------------------------- fabrics: the shelf
@@ -2950,6 +3089,7 @@ function openTable() {
 function closeTable(i: number) {
   if (!tableOpen || tableBusy) return;
   closeBin();
+  stopGrowth(); // the cloth holds still while the view goes into it
   tableBusy = true;
   switchTo(i, true);
   // The drawer belongs to the table: it slides away the moment the way in begins, not on
