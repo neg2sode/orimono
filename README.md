@@ -54,6 +54,10 @@ Other commands:
   notice about it is calm grey words, with the accent on what to do.
 - Every notice says what to do, and shows only when something really won't work; `orimonoNotices()` in the console
   opens a panel to see each one (and each of its states) as people do, and `orimonoSound()` reports on the sound.
+- The sounds the opening beat needs load first, and Play turns on as soon as they're in. A small line at the bottom
+  says so meanwhile; only when Play is there and still off does it become a full bar, which fills up to Play turning on.
+- `orimonoFirstVisit()` in the console opens Orimono as someone new sees it, on a slow connection (1 Mbps, or the
+  speed given: `orimonoFirstVisit(0.3)`), without touching what you have; refresh to go back.
 
 ### Three levels: fibres, threads, fabrics
 
@@ -101,6 +105,7 @@ The button at the top right shows where you are and where a press takes you.
 | `src/render.ts` | Canvas drawing: strings, beads, string physics, number strip |
 | `src/notices.ts` | The words of every notice, shared by the app and `orimonoNotices()` |
 | `src/storage.ts` | Saving to the browser, working on from memory when it's blocked or full |
+| `src/firstvisit.ts` | `orimonoFirstVisit()`: a pretend first visit, from memory and through a slow pipe |
 | `src/main.ts` | Wiring: controls, gestures, keyboard, autosave |
 | `tools/build_kit.py` | Builds `public/kit/` (trimmed FLAC, Opus copies, manifest with file fingerprints) from the source libraries |
 | `public/sw.js` | Service worker: opens from the device (offline too), fetches a new version in the background and says when it's ready; the way to switch it off is in its header |

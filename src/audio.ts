@@ -2,6 +2,7 @@
 // random (never the same twice in a row), sounds ring past their cell, and each row
 // chokes its own previous sound. A closed or pedal hat also chokes the open hat.
 
+import { firstVisit, pipedFetch } from './firstvisit';
 import type { RowTag } from './constants';
 
 /** A take: its FLAC (`file`, fingerprint `v`) and its Opus copy (`opus`, `ov`). */
@@ -200,14 +201,14 @@ export class Engine {
    */
   async load(
     base = `${import.meta.env.BASE_URL}kit/`,
-    /** `kept`: every sound is on the device, so there's nothing to wait for or say. */
-    onProgress?: (p: { done: number; total: number; playable: boolean; kept: boolean }) => void,
+    /** `toPlay`: how far to Play turning on, 0 to 1. `share`: how much of the whole download is in. `kept`: every sound is on the device, so there's nothing to wait for or say. */
+    onProgress?: (p: { toPlay: number; share: number; playable: boolean; kept: boolean }) => void,
     first: RowTag[] = [],
     /** The same kit elsewhere (a mirror pinned to this build's files), for downloads that are slow. */
     mirror = __KIT_MIRROR__,
   ) {
     let cache: Cache | null = null;
-    try { cache = await caches.open(KIT_CACHE); } catch { /* no Cache Storage (private window, old browser): fetch every time */ }
+    try { if (!firstVisit) cache = await caches.open(KIT_CACHE); } catch { /* no Cache Storage (private window, old browser): fetch every time */ }
     // One download, read as it arrives. Nothing in a browser ends a download that has stalled
     // (on a phone connection one can sit receiving nothing until the device gives up, minutes
     // later, and everything waiting on it waits too), so a watchdog does: no bytes for
@@ -219,7 +220,7 @@ export class Engine {
       const arm = () => { window.clearTimeout(timer); timer = window.setTimeout(() => ctl.abort(), STALL_MS); };
       arm();
       try {
-        const res = await fetch(url, { ...init, signal: ctl.signal });
+        const res = await pipedFetch(url, { ...init, signal: ctl.signal });
         if (!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
         const type = res.headers.get('content-type') ?? '';
         const reader = res.body?.getReader();
@@ -339,15 +340,22 @@ export class Engine {
     const opusWorks = manifest.rows.some((r) => r.layers.some((l) => l.takes.some((t) => t.opus)))
       ? decoder.decodeAudioData(Uint8Array.from(atob(TINY_OPUS), (c) => c.charCodeAt(0)).buffer).then(() => true, () => false)
       : Promise.resolve(false);
-    const total = manifest.rows.reduce((n, r) => n + r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
+    // Progress goes by download, not by files: a cymbal rings long, so its file is about four
+    // times the others' (they are a quarter of the files and over half the bytes).
+    const weigh = (r: RowDef) => (LATER.includes(r.tag) ? 4 : 1);
+    const total = manifest.rows.reduce((n, r) => n + weigh(r) * r.layers.reduce((m, l) => m + l.takes.length, 0), 0);
     let done = 0;
+    // What Play waits for: one take of every strength of these rows (see the order below).
+    const lighter = manifest.rows.filter((r) => !LATER.includes(r.tag));
+    const wanted1 = first.length ? manifest.rows.filter((r) => first.includes(r.tag)) : lighter;
+    const need = wanted1.reduce((n, r) => n + weigh(r) * r.layers.length, 0);
     // Is every sound already on the device (in the format this device will use)?
     const keptUrls = new Set((await cache?.keys().catch(() => [] as readonly Request[]) ?? []).map((r) => r.url));
     const useOpus = await opusWorks;
     const kept = !!cache && manifest.rows.every((r) => r.layers.every((l) => l.takes.every((t) =>
       keptUrls.has(new URL(t.opus && useOpus ? opusUrl(t) : flacUrl(t), location.href).href))));
-    onProgress?.({ done, total, playable: false, kept });
-    const decode = async (t: TakeDef): Promise<Take> => {
+    onProgress?.({ toPlay: 0, share: 0, playable: false, kept });
+    const decode = async (t: TakeDef, weight: number): Promise<Take> => {
       let buffer: AudioBuffer | null = null;
       // One Opus file that won't decode (damaged on the way, say) falls back to its FLAC.
       if (t.opus && await opusWorks) buffer = await fetchDecode(opusUrl(t), t.opus).catch(() => null);
@@ -357,26 +365,24 @@ export class Engine {
         if (err instanceof DOMException && err.name === 'EncodingError') throw new CantPlayError(t.file);
         throw err;
       });
-      done++;
-      onProgress?.({ done, total, playable: this.ready, kept });
+      done += weight;
+      onProgress?.({ toPlay: Math.min(1, done / need), share: done / total, playable: this.ready, kept });
       return { buffer, lead: (t.leadMs ?? 0) / 1000 };
     };
     // A row joins as soon as it has one take of every strength (strengths differ far more
     // than takes of one strength do); its other takes are added as they arrive.
     const joinRow = async (def: RowDef) => {
-      const firsts = await Promise.all(def.layers.map((l) => decode(l.takes[0])));
+      const firsts = await Promise.all(def.layers.map((l) => decode(l.takes[0], weigh(def))));
       this.rows.set(def.tag, { def, layers: def.layers.map((l, i) => ({ loudDb: l.loudDb, takes: [firsts[i]] })), lastTake: null });
       this.addBus(def.tag);
       this.applyMix();
     };
     const fillRow = (def: RowDef) => Promise.all(def.layers.flatMap((l, i) => l.takes.slice(1).map(async (t) => {
-      const take = await decode(t);
+      const take = await decode(t, weigh(def));
       this.rows.get(def.tag)!.layers[i].takes.push(take);
     })));
 
-    const lighter = manifest.rows.filter((r) => !LATER.includes(r.tag));
     const cymbals = LATER.map((tag) => manifest.rows.find((r) => r.tag === tag)).filter((r): r is RowDef => !!r);
-    const wanted1 = first.length ? manifest.rows.filter((r) => first.includes(r.tag)) : lighter;
     const rest = lighter.filter((r) => !wanted1.includes(r));
     const restCymbals = cymbals.filter((r) => !wanted1.includes(r));
     // In order: one take of each strength of the rows wanted first (then Play can start); their
@@ -385,7 +391,7 @@ export class Engine {
     // the connection to the end; and last every remaining take.
     try { await Promise.all(wanted1.map(joinRow)); } catch (err) { this.settle.reject(err); throw err; }
     this.ready = true;
-    onProgress?.({ done, total, playable: true, kept });
+    onProgress?.({ toPlay: 1, share: done / total, playable: true, kept });
     (async () => {
       await Promise.all(wanted1.map(fillRow));
       await Promise.all(rest.map(joinRow));

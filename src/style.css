@@ -150,16 +150,41 @@ button.danger:hover { border-color: var(--remove); color: var(--remove); }
 #actions button.merge { color: var(--join); border-color: color-mix(in srgb, var(--join) 55%, transparent); }
 
 /* The messages at the bottom (loading, short notes): one look. */
-#loading, #loading-preview, #toast, #sound-note, .notice-card {
+.load-note, #toast, #sound-note, .notice-card {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: var(--raised); border: 1px solid var(--raised-edge); box-shadow: var(--raised-shadow);
 }
 /* Short notes are trimmed to the letters' own height (cap height to baseline), so the space
    above and below the words is what the padding says; Space Grotesk's tall ascent otherwise
    leaves more room above than below. Browsers without text-box keep the even line box. */
-#loading, #loading-preview, #toast, #sound-note { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
-#loading, #loading-preview { z-index: 60; color: var(--secondary); }
-#loading[hidden] { display: none; }
+#toast, #sound-note { width: max-content; text-align: center; font-size: 13px; line-height: 1.45; padding: 10px 14px; border-radius: 8px; text-box: trim-both cap alphabetic; }
+/* Loading the sounds: a title with the percentage, a bar up to Play turning on, and words. Slim and
+   low, so it lies over the number lane only: the kick row above it can be drawn on meanwhile. */
+.load-note { z-index: 60; bottom: 8px; width: min(380px, calc(100vw - 32px)); box-sizing: border-box; padding: 8px 16px; border-radius: 12px; transition: opacity 0.2s; animation: load-in 0.25s ease-out; }
+.load-note[hidden] { display: none; }
+.load-note.leaving { opacity: 0; }
+@keyframes load-in { from { opacity: 0; } }
+.load-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; line-height: 17px; font-weight: 600; color: var(--bright); }
+.load-pct { font-variant-numeric: tabular-nums; }
+.load-bar { height: 8px; margin: 6px 0 5px; border-radius: 4px; background: var(--bg); overflow: hidden; }
+.load-bar i { display: block; width: 0; height: 100%; border-radius: 4px; background: var(--accent); transition: width 0.3s ease-out; }
+.load-words { font-size: 13px; line-height: 16px; color: var(--text); }
+.load-tick { display: none; width: 18px; height: 14px; align-self: center; fill: none; stroke: var(--bright); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 21; }
+/* Play turns on: the finish. The bar is full, a glint runs along it, a tick is drawn, the card swells. */
+.load-note.ready { animation: load-ready 0.55s 0.2s cubic-bezier(0.3, 1.4, 0.5, 1); border-color: var(--accent); }
+.load-note.ready .load-pct { display: none; }
+.load-note.ready .load-tick { display: block; animation: load-tick 0.35s 0.25s ease-out backwards; }
+.load-note.ready .load-bar { position: relative; }
+.load-note.ready .load-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #e8e8e8b0, transparent); transform: translateX(-100%); animation: load-glint 0.7s 0.3s ease-in-out; }
+@keyframes load-ready { 40% { scale: 1.05; } }
+@keyframes load-tick { from { stroke-dashoffset: 21; } }
+@keyframes load-glint { to { transform: translateX(100%); } }
+/* Nobody waiting (before Play is due, and once it is on): a small quiet line. */
+.load-note.small { width: max-content; padding: 7px 14px 8px; border-radius: 8px; }
+.load-note.small .load-head { gap: 12px; font-size: 13px; line-height: 16px; font-weight: 400; color: var(--secondary); }
+.load-note.small .load-bar { height: 3px; margin: 5px 0 0; }
+.load-note.small .load-words { display: none; }
+@media (prefers-reduced-motion: reduce) { .load-note.ready, .load-note.ready .load-tick, .load-note.ready .load-bar::after { animation: none; } }
 /* The sounds failed to load: above everything (the welcome too), since nothing can play until a reload. */
 #load-failed { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 16px; background: #191919d9; }
 #load-failed[hidden] { display: none; }

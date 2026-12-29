@@ -221,7 +221,11 @@
         </ul>
       </div>
     </div>
-    <div id="loading" hidden>Loading sounds…</div>
+    <div id="loading" class="load-note small" hidden>
+      <div class="load-head"><span class="load-title" role="status">Loading sounds</span><span class="load-pct">0%</span><svg class="load-tick" viewBox="0 0 18 14" aria-hidden="true"><path d="M2 7.5 L7 12 L16 2"/></svg></div>
+      <div class="load-bar" role="progressbar" aria-label="Loading sounds" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <div class="load-words">Play turns on when the bar is full.</div>
+    </div>
     <div id="load-failed" role="alertdialog" aria-labelledby="load-failed-title" aria-describedby="load-failed-why" hidden>
       <div class="fail-card">
         <!-- In the order it's read: what happened, that the beats are safe and what to do, the

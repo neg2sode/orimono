@@ -9,9 +9,12 @@ export type LinkOrFile = 'link' | 'project';
 export type NewerState = 'fetching' | 'plain' | 'ready' | 'up-to-date' | 'not-reached';
 
 export const NOTICE = {
-  loading: (done: number, total: number) => `Loading sounds… ${done}/${total}`,
-  loadingRest: (done: number, total: number) =>
-    `The rest of the sounds are on their way (${done}/${total}). Each joins in as soon as it arrives.`,
+  loading: {
+    quiet: { title: 'Loading sounds', words: '' },
+    first: { title: 'Loading sounds', words: 'Play turns on when the bar is full.' },
+    ready: { title: 'Ready to play', words: 'The rest of the sounds are coming.' },
+    rest: { title: 'The rest of the sounds are coming', words: '' },
+  },
 
   sound: {
     held: 'Orimono is playing, but the browser is holding the sound back. Tap or click anywhere to let it through.',

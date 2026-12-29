@@ -21,6 +21,7 @@ import { Renderer, type ViewState } from './render';
 import { burst } from './confetti';
 import { Scheduler } from './scheduler';
 import { Camera, Cloud } from './guide';
+import { firstVisit, startFirstVisit } from './firstvisit';
 import { store, storageProblem, whenStorageFails } from './storage';
 import { TapTempo } from './tap';
 import { NOTICE, type LinkOrFile, type NewerState } from './notices';
@@ -53,6 +54,7 @@ let saveTimer = 0;
 // work, and loads the project again (at once if it is in view, otherwise when it is next looked at).
 let stale = false;
 window.addEventListener('storage', (e) => {
+  if (firstVisit) return; // what another tab keeps is nothing to a pretend first visit
   if (e.key !== PROJECT_KEY || stale) return;
   stale = true;
   window.clearTimeout(saveTimer);
@@ -217,19 +219,73 @@ const loadFailed = (err: unknown) => {
 // With every sound already on the device nothing is said: they're in within a second. The
 // note shows only when sounds come over the network (or the sound list itself is slow to come).
 const loadingNote = $('loading');
+type LoadStage = 'quiet' | 'first' | 'ready' | 'rest';
+/** The loading note at one of its stages, its bar filled to `share`. */
+function fillLoading(note: HTMLElement, stage: LoadStage, share: number) {
+  const pct = Math.floor(share * 100 + 1e-6), bar = note.querySelector<HTMLElement>('.load-bar')!, w = NOTICE.loading[stage];
+  const title = note.querySelector('.load-title')!;
+  if (title.textContent !== w.title) title.textContent = w.title; // (read out when it changes)
+  note.querySelector('.load-pct')!.textContent = `${pct}%`;
+  note.querySelector('.load-words')!.textContent = w.words;
+  note.classList.toggle('ready', stage === 'ready');
+  note.classList.toggle('small', stage === 'quiet' || stage === 'rest');
+  bar.setAttribute('aria-label', w.title);
+  bar.setAttribute('aria-valuenow', String(pct));
+  bar.querySelector<HTMLElement>('i')!.style.width = `${share * 100}%`;
+}
+// What people wait for is Play, so that is what the bar fills up to, and what feels like the
+// finish: a full bar, a tick, "Ready to play", and Play swells. What is still to come after that
+// is a small quiet line, which goes without a word when it is done. All that is for someone left
+// waiting: until Play would have been there to press anyway (the welcome's opening brings it in;
+// otherwise just under a second), loading is only a small quiet line too, and if the sounds are in
+// by then, Play simply being there is enough. (neg2sode, 29 Dec 2026)
+const READY_MS = 2200;
+const PLAY_IN_MS = 6000; // when Play has popped in, in the welcome's opening (style.css, body.intro)
+let loadStage: LoadStage = 'quiet', loadShare = 0, loadToPlay = 0, readyUntil = 0;
+function waitingOnPlay() {
+  if (loadStage !== 'quiet') return;
+  loadStage = 'first';
+  fillLoading(loadingNote, 'first', loadToPlay);
+}
+let waitingTimer = window.setTimeout(waitingOnPlay, 800);
+function readyToPlay() {
+  loadStage = 'ready';
+  readyUntil = performance.now() + READY_MS;
+  fillLoading(loadingNote, 'ready', 1);
+  window.setTimeout(() => {
+    if (!welcoming) { if (!scheduler.playing) replay($('play'), 'swell'); }
+    else replay($('welcome-play'), 'nudge');
+  }, 300); // as the bar gets there
+  window.setTimeout(() => {
+    if (loadStage !== 'ready') return; // all in already
+    loadStage = 'rest';
+    fillLoading(loadingNote, 'rest', loadShare);
+  }, READY_MS);
+}
 const noteLater = window.setTimeout(() => { loadingNote.hidden = false; }, 800);
 engine
-  .load(undefined, ({ done, total, playable, kept }) => {
+  .load(undefined, ({ toPlay, share, playable, kept }) => {
     window.clearTimeout(noteLater);
     loadingNote.hidden = kept;
-    loadingNote.textContent = playable
-      ? NOTICE.loadingRest(done, total)
-      : NOTICE.loading(done, total);
+    if (kept) return;
+    loadShare = share;
+    loadToPlay = toPlay;
+    if (playable && loadStage === 'first') return readyToPlay();
+    if (playable && loadStage === 'quiet') loadStage = 'rest';
+    if (loadStage !== 'ready') fillLoading(loadingNote, loadStage, loadStage === 'first' ? toPlay : share);
   }, ROWS.filter((r) => pattern().threads.some((t) => t.lanes[r]?.slots.some(Boolean))))
   .then(() => {
     $<HTMLButtonElement>('play').disabled = false;
     $<HTMLButtonElement>('welcome-play').disabled = false;
-    engine.complete.then(() => { window.clearTimeout(noteLater); loadingNote.remove(); }, loadFailed);
+    engine.complete.then(() => {
+      window.clearTimeout(noteLater);
+      if (loadingNote.hidden) return loadingNote.remove();
+      // "Ready to play" has its moment first, however fast the rest came.
+      const wait = loadStage === 'ready' ? Math.max(0, readyUntil - performance.now()) : 300;
+      loadStage = 'rest';
+      window.setTimeout(() => loadingNote.classList.add('leaving'), wait);
+      window.setTimeout(() => loadingNote.remove(), wait + 250);
+    }, loadFailed);
   })
   .catch(loadFailed);
 
@@ -472,6 +528,8 @@ if (welcoming) {
   // places, the rest of the machine comes out around them, and the card fills in around the box.
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     document.body.classList.add('intro');
+    window.clearTimeout(waitingTimer);
+    waitingTimer = window.setTimeout(waitingOnPlay, PLAY_IN_MS);
     renderer.bloom(giftMouth);
     window.setTimeout(() => document.body.classList.remove('intro'), 7600);
   }
@@ -4061,8 +4119,12 @@ function openNoticePreview() {
   };
   const short = (text: string) => { toast(text, 3600000); return () => document.getElementById('toast')?.remove(); };
   // Its own copy of the loading note, never the real one (which goes when loading finishes).
-  const loadingNote = (text: string) => {
-    const el = Object.assign(document.createElement('div'), { id: 'loading-preview', textContent: text });
+  const loadingCopy = (stage: LoadStage, share: number) => {
+    const el = loadingNote.cloneNode(true) as HTMLElement;
+    el.id = 'loading-preview';
+    el.hidden = false;
+    el.classList.remove('leaving');
+    fillLoading(el, stage, share);
     document.body.append(el);
     return () => el.remove();
   };
@@ -4078,8 +4140,10 @@ function openNoticePreview() {
   };
   const groups: [string, [string, () => () => void][]][] = [
     ['Loading', [
-      ['Loading sounds', () => loadingNote(NOTICE.loading(23, 158))],
-      ['The rest on their way', () => loadingNote(NOTICE.loadingRest(61, 158))],
+      ['Loading, no wait yet', () => loadingCopy('quiet', 0.1)],
+      ['Waiting on Play', () => loadingCopy('first', 0.4)],
+      ['Ready to play', () => loadingCopy('ready', 1)],
+      ['The rest on their way', () => loadingCopy('rest', 0.39)],
     ]],
     ['Sound while playing', [
       ['Held back', () => { soundNote('held'); return clearSoundNote; }],
@@ -4166,6 +4230,13 @@ Object.assign(window, {
   // For trying accent colours: orimonoAccent() opens a small picker; orimonoAccent('#8bc0bc') sets one directly.
   orimonoAccent: (hex?: string) => { if (hex) setAccent(hex); else openPicker(); },
   orimonoWelcome: () => { store.removeItem(WELCOME_KEY); store.removeItem(GUIDE_KEY); location.reload(); }, // the guide comes after it
+  // To see Orimono as someone new does, on a slow connection (Mbps); your own beats are left alone.
+  orimonoFirstVisit: (mbps = 1) => {
+    if (!(mbps > 0)) return 'Give a speed in Mbps, like orimonoFirstVisit(1).';
+    if (items.length && !stale) saveNow();
+    startFirstVisit(mbps);
+    return 'Opening as on a first visit…';
+  },
   // To see the first-time guide again: orimonoGuide() plays the beat, and the figure speaks once it has come round.
   orimonoGuide: () => {
     store.removeItem(GUIDE_KEY);

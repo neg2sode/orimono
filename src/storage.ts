@@ -3,6 +3,8 @@
 // would stop Orimono from starting at all), and a device's storage can be full. Then everything
 // goes on working from memory, and the page says plainly that nothing will be kept (main.ts).
 
+import { firstVisit } from './firstvisit';
+
 export type StorageProblem = 'blocked' | 'full';
 
 const memory = new Map<string, string>();
@@ -10,7 +12,8 @@ let real: Storage | null = null;
 let problem: StorageProblem | null = null;
 let onProblem: ((p: StorageProblem) => void) | null = null;
 
-try {
+// (A pretend first visit works from memory on purpose: nothing read, nothing kept, nothing said.)
+if (!firstVisit) try {
   real = window.localStorage;
   real.setItem('orimono.probe', '1');
   real.removeItem('orimono.probe');
