@@ -293,15 +293,70 @@ function setTempo(reading: number) {
 }
 scheduler.bpm = () => (fibre && zoomGoal === 1 && !scheduler.looping ? localBpm : null) ?? bpmOf(items.find((it) => it.id === playId));
 
+// With Select, the tempo number can be picked like anything else, and the ratio beside the zoom
+// button is then the tempo's: ×4 makes it four times as fast, so what was tapped as one thread
+// lasts four, a group of 4. (neg2sode, 29 Dec 2026)
+let tempoPicked = false;
+/** The tempo at ×1 (unrounded, so a tapped one multiplies exactly), the ratio, and the tempo the two gave.
+ *  Kept after the number is let go, so picking it again finds the same ratio and the way back down. */
+let ratio = { base: 0, n: 1, gives: NaN };
+/** If the tempo was changed some other way since, start from it: at the ratio showing, or at ×1 if none is. */
+function syncRatio() {
+  const now = tempoReading();
+  if (now === ratio.gives) return;
+  const n = tempoPicked ? ratio.n : 1;
+  ratio = { base: now / n, n, gives: now };
+}
+/** The highest ratio that keeps the tempo within the knob's range. */
+const maxRatio = () => Math.max(ratio.n, Math.floor(BPM_MAX / ratio.base + 0.001));
+/** Set the tempo to n times `base`, to `places` decimals. */
+function setRatio(n: number, base = ratio.base, places = 1) {
+  const v = Math.max(BPM_MIN, Math.min(BPM_MAX, Number((base * n).toFixed(places))));
+  ratio = { base, n, gives: v };
+  setTempo(v);
+}
+function stepRatio(n: number) {
+  syncRatio();
+  if (n >= 1 && n <= maxRatio()) setRatio(n);
+}
+function pickTempo() {
+  clearSelection();
+  syncRatio();
+  tempoPicked = true;
+  showRatio();
+}
+/** The area whose fibres the ratio sets: the region we are inside, or whatever is selected among the threads. */
+const ratioArea = () => (fibre ? (zoomGoal === 1 ? fibre.region : null) : tableOpen ? null : selRect());
+/** The ratio beside the zoom button: – ×n +, for the region we are in, the selection, or the picked tempo. */
+function showRatio() {
+  const area = ratioArea(), forTempo = tempoPicked && !fibre && !tableOpen;
+  const box = $('fibre-count');
+  box.hidden = !area && !forTempo;
+  document.querySelector('.bpm')!.classList.toggle('picked', forTempo);
+  // Where both don't fit, the readout makes room for it (style.css).
+  document.body.classList.toggle('ratio-out', !box.hidden);
+  if (box.hidden) { $('zoom-pop').hidden = true; return; }
+  if (forTempo) syncRatio();
+  const n = forTempo ? ratio.n : regionFactor(area!), max = forTempo ? maxRatio() : MAX_ZOOM;
+  $('fib-n').textContent = n ? times(n) : '×…';
+  $<HTMLButtonElement>('fib-less').disabled = (n ?? 2) <= 1;
+  $<HTMLButtonElement>('fib-more').disabled = (n ?? 2) >= max;
+  box.setAttribute('aria-label', forTempo ? 'Times the tempo' : 'Fibres per thread');
+  $('fib-less').title = forTempo ? 'Slower: one tap lasts a thread less' : 'Fewer fibres per thread';
+  $('fib-more').title = forTempo ? 'Faster: one tap lasts a thread more' : 'More fibres per thread';
+  $('fib-n').title = forTempo ? 'Threads per tap: click for every choice' : 'Fibres per thread: click for every choice';
+}
+
 function updatePanel() {
+  showRatio();
   const p = pattern();
   const shown = tempoReading(), real = shown / tempoScale();
   $('bpm').textContent = shown.toFixed(shown % 1 || fineTaps ? 1 : 0);
   document.querySelector('.tempo')!.classList.toggle('local', listening());
   document.querySelector('.tempo')!.classList.toggle('own', !listening() && ownTempo());
   $('knob').title = listening()
-    ? 'Listening speed in here, counted in fibres: drag, or tap a steady beat. It does not change the tempo outside.'
-    : 'Tempo: drag up or right for faster, down or left for slower. Tap a steady beat to set it by feel. Double-tap the number to type.';
+    ? 'Listening speed in here, counted in fibres: drag, or tap steadily, one tap per fibre. It does not change the tempo outside.'
+    : 'Tempo: drag up or right for faster, down or left for slower. Tap steadily to set it by feel, one tap per thread. Double-tap the number to type; with Select, tap the number to multiply it.';
   if (fibre && zoomGoal === 1) {
     // Inside a region the readout is about the region: its fibres, and how long Play takes.
     const r = fibre.region, nT = r.t1 - r.t0 + 1, z = regionFactor(r);
@@ -601,10 +656,11 @@ function stepHistory(back: boolean) {
   guideHeard('took');
 }
 
-/** Anything picked: a box of cells, rows, groups, or a number (on touch). */
-const anySel = () => !!(view.rect || view.rowSel || view.groupSel) || view.stripSel != null;
+/** Anything picked: a box of cells, rows, groups, a number (on touch), or the tempo. */
+const anySel = () => !!(view.rect || view.rowSel || view.groupSel) || view.stripSel != null || tempoPicked;
 
 function clearSelection() {
+  tempoPicked = false;
   view.stripSel = null;
   touchColW = null;
   view.rowSel = null;
@@ -746,46 +802,41 @@ function leaveFibre() {
   updateLevel();
 }
 
-/** Inside a region: change how many fibres each of its threads has (1 = none: back to plain cells). */
+/** Change how many fibres each thread has (1 = none: back to plain cells), in the region we are in or in
+ *  the selection, which is then gone into. Presses during the dive in count too, so + + is ×3. */
 async function setFactor(m: number) {
-  if (!fibre || diving() || m < 1 || m > MAX_ZOOM) return;
-  const r = fibre.region;
+  const r = ratioArea(), inside = !!fibre;
+  if (!r || m < 1 || m > MAX_ZOOM) return;
   const plan = zoomPlan(pattern(), r, m, true);
   if (plan.lost) {
     const notes = `${plan.lost} note${plan.lost === 1 ? '' : 's'} between the beats will be cleared.`;
     const from = plan.from.map(times).join(' and ');
     const ok = await ask(m === 1 ? `Remove the fibres here? ${notes}` : `Change ${from} to ${times(m)} here? ${notes}`, m === 1 ? 'Remove fibres' : `Change to ${times(m)}`);
-    if (!ok || !fibre) return;
+    if (!ok || inside !== !!fibre) return;
   }
   if (m === 1) {
-    zoomGoal = 0; // leaving, so the region no longer has to be zoomed
+    if (inside) zoomGoal = 0; // leaving, so the region no longer has to be zoomed
     history.apply(zoomRect(pattern(), r, 1, true));
     updateLevel();
     return;
   }
   lastFactor = m;
-  history.apply(zoomRect(pattern(), r, m, true));
-  updateLevel();
+  if (plan.changed) history.apply(zoomRect(pattern(), r, m, true));
+  if (inside) updateLevel();
+  else enterFibre(r);
 }
 
 /** Toolbar state that depends on the level. */
 function updateLevel() {
   const inside = !!fibre && zoomGoal === 1;
   updatePanel();
-  $('fibre-count').hidden = !inside;
   $<HTMLButtonElement>('tool-select').disabled = inside || tableOpen;
   for (const id of ['tool-draw', 'random', 'clear']) $<HTMLButtonElement>(id).disabled = tableOpen;
   // On the table the thread tools make way for the bin.
   document.body.classList.toggle('at-table', tableOpen);
   $<HTMLButtonElement>('undo').disabled = tableOpen || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = tableOpen || !history.canRedo;
-  if (fibre) {
-    const z = regionFactor(fibre.region);
-    $('fib-n').textContent = z ? times(z) : '×…';
-    $('zoom-pop').hidden = true;
-    $<HTMLButtonElement>('fib-less').disabled = (z ?? 2) <= 1;
-    $<HTMLButtonElement>('fib-more').disabled = (z ?? 2) >= MAX_ZOOM;
-  }
+  $('zoom-pop').hidden = true;
   $('clear').title = inside
     ? 'Clear the notes in this region. (Undoable)'
     : 'Clear notes in the selection, or all notes if nothing is selected. Groups stay. (Undoable)';
@@ -794,29 +845,52 @@ function updateLevel() {
 {
   const pop = $('zoom-pop');
   const stepBase = () => {
-    if (!fibre) return 2;
+    const r = ratioArea();
+    if (!r) return 2;
     let z = 1;
-    const r = fibre.region;
     for (let ti = r.t0; ti <= r.t1; ti++) for (let ri = r.r0; ri <= r.r1; ri++) z = Math.max(z, zoomOf(pattern(), ti, ROWS[ri]));
     return z;
   };
-  $('fib-less').onclick = () => void setFactor(Math.min(MAX_ZOOM, stepBase() - 1));
-  $('fib-more').onclick = () => void setFactor(stepBase() + 1);
+  const step = (by: number) => {
+    pop.hidden = true;
+    if (tempoPicked) stepRatio(ratio.n + by);
+    else void setFactor(Math.min(MAX_ZOOM, stepBase() + by));
+  };
+  $('fib-less').onclick = () => step(-1);
+  $('fib-more').onclick = () => step(1);
   // One button, one way at a time: in to fibres with a selection, out to fabric without one,
   // and back to the threads from either.
   // The number itself opens every choice at once. When the region has notes between the beats,
   // the choices that keep all of them stand out from the ones that would clear some.
   $('fib-n').onclick = (e) => {
     e.stopPropagation();
-    if (!fibre || diving()) return;
+    const r = ratioArea();
+    if ((!r && !tempoPicked) || diving()) return;
     const wasOpen = !pop.hidden && pop.dataset.for === 'factor';
     pop.replaceChildren();
     pop.dataset.for = 'factor';
     pop.hidden = wasOpen;
     if (wasOpen) return;
-    const r = fibre.region, now = regionFactor(r), has = notesBetween(pattern(), r) > 0;
     const grid = document.createElement('div');
     grid.className = 'zoom-grid';
+    const head = document.createElement('p');
+    pop.append(head, grid);
+    if (!r) {
+      // The tempo's: up to the whole fabric, the lengths of its groups standing out.
+      syncRatio();
+      const lengths = new Set(runs(pattern()).map((g) => g.end - g.start));
+      const most = Math.min(maxRatio(), Math.max(ratio.n, pattern().threads.length));
+      for (let n = 1; n <= most; n++) {
+        const b = button(times(n), () => { pop.hidden = true; stepRatio(n); });
+        if (n === ratio.n) b.classList.add('on');
+        else if (lengths.has(n)) b.classList.add('keeps');
+        b.title = `One tap lasts ${n} thread${n === 1 ? '' : 's'}${lengths.has(n) ? ', as long as a group' : ''}`;
+        grid.append(b);
+      }
+      head.textContent = 'Threads per tap';
+      return;
+    }
+    const now = regionFactor(r), has = notesBetween(pattern(), r) > 0;
     for (let m = 1; m <= MAX_ZOOM; m++) {
       const lost = zoomPlan(pattern(), r, m, true).lost;
       const b = button(times(m), () => { pop.hidden = true; void setFactor(m); });
@@ -826,9 +900,7 @@ function updateLevel() {
       b.title = m === 1 ? 'No fibres: back to plain cells' : lost ? `${m} fibres per thread: clears ${lost} note${lost === 1 ? '' : 's'}` : `${m} fibres per thread`;
       grid.append(b);
     }
-    const head = document.createElement('p');
     head.textContent = 'Fibres per thread';
-    pop.append(head, grid);
   };
   // One button. With a selection, or inside a region, the whole of it goes between threads and
   // fibres. Otherwise it has two halves: the thread line slides on to the next fabric (once
@@ -1283,7 +1355,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
 }
 
 // Tempo knob: drag up or right for faster, down or left for slower (Shift for finer), scroll,
-// arrow keys, or tap a steady beat on it (tap.ts). Double-tap the number to type. While held, ▲ / ▼ marks show which
+// arrow keys, or tap steadily on it, one tap per thread (tap.ts). Double-tap the number to type. While held, ▲ / ▼ marks show which
 // way is which and the number lights up. The knob works on a log scale, so slow tempos get fine
 // control (about 3 px per BPM near 72, 1 px per BPM near 200), and it always lands on whole BPM.
 // A long steady run of taps settles to one decimal; typing allows one too, on a number keypad.
@@ -1326,7 +1398,11 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     lastTap = e.timeStamp;
     const tapped = taps.tap(e.timeStamp);
     showFine(taps.fine);
-    if (tapped !== null) setTempo(clampBpm(tapped));
+    if (tapped !== null) {
+      const places = taps.fine ? 1 : 0;
+      if (listening()) setTempo(clampBpm(Number(tapped.toFixed(places))));
+      else setRatio(tempoPicked ? ratio.n : 1, tapped, places); // the ratio showing stays: at ×4, a tap goes on lasting four threads
+    }
     // Each tap is answered by a beat of the number, also the first two, which set nothing yet.
     for (const el of [knob, digits]) { el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); }
   });
@@ -1396,7 +1472,11 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
       if (e.timeStamp - lastT < 400 && Math.hypot(e.clientX - lastX, e.clientY - lastY) < 30) { lastT = -1e9; second = true; }
       else { lastT = e.timeStamp; lastX = e.clientX; lastY = e.clientY; }
     });
-    el.addEventListener('click', () => { if (second) { second = false; openInput(); } });
+    el.addEventListener('click', () => {
+      // With Select, a tap picks the number for the ratio, and a tap on the picked number lets it go.
+      if (selecting() && !tableOpen) { if (tempoPicked && !second) clearSelection(); else pickTempo(); }
+      if (second) { second = false; openInput(); }
+    });
   };
   doubleTap(document.querySelector<HTMLElement>('.bpm')!);
   input.addEventListener('keydown', (e) => {
@@ -1452,6 +1532,7 @@ function mixLine(tag: RowTag) {
 }
 
 function showActions() {
+  showRatio();
   actions.replaceChildren();
   actions.classList.remove('mix');
   const L = layout;
@@ -3258,7 +3339,8 @@ window.addEventListener('keydown', (e) => {
     if (view.groupSel) doDeleteGroups();
     else if (selRect()) doClearRect(); // the key never clears everything; the Clear button can
   }
-  else if (/^[1-9]$/.test(e.key) && fibre) void setFactor(Number(e.key)); // inside a region: fibres per thread (1 = none)
+  else if (/^[1-9]$/.test(e.key) && tempoPicked) stepRatio(Number(e.key)); // the picked tempo: threads per tap
+  else if (/^[1-9]$/.test(e.key)) void setFactor(Number(e.key)); // inside a region, or a selection: fibres per thread (1 = none)
   else if (e.key === 'Enter' && !fibre && selRect()) enterFibre(selRect()!);
   else if (e.key.toLowerCase() === 'd') setTool('draw');
   else if (e.key.toLowerCase() === 's') { if (!fibre) setTool('select'); }

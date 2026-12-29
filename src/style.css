@@ -84,6 +84,8 @@ button.ghost { border-color: transparent; color: var(--dim); }
 @keyframes tap-number { from { transform: scale(1.12); color: var(--bright); } }
 @media (prefers-reduced-motion: reduce) { .bpm span.tapped { animation-name: tap-number-still; } }
 @keyframes tap-number-still { from { color: var(--bright); } }
+/* Picked with Select, for the ratio: dashed, like a selection in the grid. */
+.bpm.picked { outline: 1px dashed var(--bright); outline-offset: 3px; border-radius: 2px; }
 #bpm-input::placeholder { color: var(--secondary); }
 .bpm { display: flex; align-items: baseline; gap: 4px; min-width: 94px; } /* room for three digits and "playback", so the toolbar holds still */
 .bpm span { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -658,6 +660,13 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
   .zoom > * { height: 25px; }
   #panel .readout { min-width: 70px; padding: 3px 4px; margin-right: -4px; }
 }
+/* While the ratio shows (something picked, or inside a region), it takes the readout's room wherever both don't fit: on
+   phones, and where the toolbar is only just one row. It keeps its height, so the toolbar (and
+   the grid under the finger) holds still, and + stays under the finger as the view dives in. */
+@media (max-width: 719px), (min-width: 1240px) and (max-width: 1399px) {
+  .ratio-out .length-wrap { visibility: hidden; width: 0; overflow: hidden; white-space: nowrap; margin-left: -14px; }
+}
+@media (max-width: 719px) { .ratio-out .length-wrap { margin-left: -6px; } }
 /* The smallest phones: a slightly smaller knob and zoom button keep the tempo row on one line. */
 @media (max-width: 389px) {
   #panel { column-gap: 7px; }
