@@ -1014,26 +1014,7 @@ function newerCard(what: LinkOrFile, how: NewerState, card?: HTMLElement | null,
 let newerWaiting: ((how: NewerState) => void) | null = null;
 if (linkFromNewer) needNewer('link');
 
-// Some browsers (Safari, and every browser on iPhone and iPad) clear what a website stores
-// when the site isn't opened for 7 days, beats included. So someone coming back after 5 days or
-// more, with beats on the table or in the drawer, is told plainly and offered the project file,
-// which nothing clears. The same card in every browser, with no guessing which browser it is:
-// saving a file is good advice anywhere, and there is nothing to keep up as browsers change.
-// (neg2sode, 13 Dec 2026)
-const LAST_VISIT_KEY = 'orimono.lastVisit';
-{
-  const DAY = 86400000;
-  let prev = 0;
-  try { prev = Number(store.getItem(LAST_VISIT_KEY)) || 0; store.setItem(LAST_VISIT_KEY, String(Date.now())); } catch { /* storage blocked */ }
-  const hasBeats = items.some((it) => it.history.current.threads.some((t) => Object.keys(t.lanes).length)) || shelf.fabrics.length > 0;
-  if (prev && Date.now() - prev >= 5 * DAY && hasBeats && !welcoming && !arrivalNote) {
-    noticeCard('keep-note', NOTICE.keep.title, NOTICE.keep.words,
-      [{ id: 'keep-save', label: 'Save project', primary: true, act: saveProjectFile }, { id: 'keep-later', label: 'Not now' }],
-      // Once the sounds are in (about a second when they're kept), so it never sits under the
-      // loading note; not over an apology for sounds that didn't load.
-      engine.complete);
-  }
-}
+try { store.removeItem('orimono.lastVisit'); } catch { /* storage blocked */ } // kept for the old "Welcome back" card, gone since 29 Dec 2026
 
 // Share: the open fabric as a link, copied, the same on every device.
 const SHARED_KEY = 'orimono.shared';
@@ -4114,7 +4095,6 @@ function openNoticePreview() {
       ['Recording failed', () => short(NOTICE.recordingFailed('RangeError', true))],
     ]],
     ['Cards', [
-      ['Welcome back', () => card('keep-note', NOTICE.keep.title, NOTICE.keep.words, ['Save project', 'Not now'])],
       ['Can\u2019t save: blocked', () => card('save-note', NOTICE.storage.title, NOTICE.storage.words('blocked'), ['Save project', 'OK'])],
       ['Can\u2019t save: full', () => card('save-note', NOTICE.storage.title, NOTICE.storage.words('full'), ['Save project', 'OK'])],
       ['Newer: fetching', () => newer('link', 'fetching')],

@@ -149,7 +149,7 @@ button.danger:hover { border-color: var(--remove); color: var(--remove); }
 #actions button.danger:hover { border-color: var(--remove); color: var(--remove); }
 #actions button.merge { color: var(--join); border-color: color-mix(in srgb, var(--join) 55%, transparent); }
 
-/* The messages at the bottom (loading, short notes, welcome back): one look. */
+/* The messages at the bottom (loading, short notes): one look. */
 #loading, #loading-preview, #toast, #sound-note, .notice-card {
   position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100vw - 32px);
   background: var(--raised); border: 1px solid var(--raised-edge); box-shadow: var(--raised-shadow);
@@ -589,7 +589,7 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 
 #toast { z-index: 57; max-width: min(440px, calc(100vw - 32px)); color: var(--text); }
 
-/* Cards at the bottom with words and buttons: welcome back, can't save here, a newer Orimono needed. */
+/* Cards at the bottom with words and buttons: can't save here, a newer Orimono needed. */
 .notice-card { z-index: 58; width: min(420px, calc(100vw - 32px)); color: var(--text); border-radius: 12px; padding: 16px 18px 14px;
   font-size: 14px; line-height: 1.45; transition: opacity 0.2s; }
 .notice-card.leaving { opacity: 0; }

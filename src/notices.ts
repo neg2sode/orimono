@@ -29,10 +29,6 @@ export const NOTICE = {
     `The recording couldn’t be made (${why}). Please try again${wholeTable ? '; if it keeps failing, record one fabric instead of the whole table, which needs less memory' : ', or reload the page and try once more'}.`,
 
   // Cards: a title and words (HTML: only <strong> is used).
-  keep: {
-    title: 'Welcome back',
-    words: 'Some browsers, Safari among them, clear what a website keeps when it isn’t opened for 7 days, and that would include the beats here. To keep them for sure, save the project as a file: it opens again with <strong>Open project</strong> behind the name.',
-  },
   storage: {
     title: 'Orimono can’t save here',
     words: (why: 'blocked' | 'full') => `${{
