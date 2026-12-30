@@ -36,13 +36,14 @@ SR = 48000  # for measuring only: files keep the rate they were recorded at (44.
 # ("takes" in the last list means: every file is a take of one single strength.)
 # Loudness target: the loudest strength's average level over its first 100 ms is set to this.
 # Tuned by ear with the row faders (6 Nov 2026).
+# The shaker leaves out soft_01: it swells, then spikes, and stands out as a "tsa!" among the others.
 ROWS = [
     ("CR", "Crash", DRUMS, "", True, -17.8, 50, 3.0, []),
     ("RD", "Ride", DRUMS, "", True, -22.7, 50, 2.5, []),
     ("OH", "Open hat", DRUMS, "", True, -21, 50, 1.6, []),
     ("CH", "Closed hat", DRUMS, "", True, -22.5, 40, 0.6, ["OH"]),
     ("PH", "Pedal hat", DRUMS, "", True, -24.8, 40, 0.5, ["OH"]),
-    ("SH", "Egg shaker", f"{FP}/EggShaker", r"^soft_", False, -23.3, 40, 0.4, ["takes"]),
+    ("SH", "Egg shaker", f"{FP}/EggShaker", r"^soft_(?!01)", False, -23.3, 40, 0.4, ["takes"]),
     ("TB", "Tambourine", f"{VCSL}/Tambourine 1", r"^Tamb1_Shake", True, -23.1, 40, 0.8, []),
     ("CB", "Cowbell", f"{VCSL}/Cowbells", r"^Cowbell2_Normal", False, -19.5, 50, 0.8, []),
     ("CL", "Claves", f"{VCSL}/Claves", r"^Claves1_Hit", False, -23.9, 40, 0.6, []),
@@ -55,6 +56,20 @@ ROWS = [
     ("SD", "Snare", DRUMS, "", True, -11.7, 50, 0.8, []),
     ("BD", "Kick", DRUMS, "", False, -8.4, 60, 0.9, []),
 ]
+
+
+# Rows whose takes of one strength are brought to the same loudness ("trimDb"), so that quick hits
+# don't lurch between a loud and a quiet one. (Not the bongo: its two uneven hits are liked as they are.)
+EVEN = ["SH", "HT"]
+
+
+def even(manifest):
+    for row in manifest["rows"]:
+        if row["tag"] in EVEN:
+            for layer in row["layers"]:
+                loud = [measure(os.path.join(OUT, t["file"]))["loud"] for t in layer["takes"]]
+                for t, l in zip(layer["takes"], loud):
+                    t["trimDb"] = round(sum(loud) / len(loud) - l, 1)
 
 
 def envelope(path):
@@ -163,6 +178,7 @@ def main():
             row["layers"].append(entry)
         manifest["rows"].append(row)
         print(f"{tag:3} {len(row['layers'])} strengths x {max(len(l['takes']) for l in row['layers'])} takes, gain {row['gainDb']:+.1f} dB")
+    even(manifest)
     stamp(manifest)
     print(f"kit: {total / 1e6:.1f} MB")
 

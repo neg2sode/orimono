@@ -5,18 +5,22 @@
 import { firstVisit, pipedFetch } from './firstvisit';
 import type { RowTag } from './constants';
 
-/** A take: its FLAC (`file`, fingerprint `v`) and its Opus copy (`opus`, `ov`). */
-interface TakeDef { file: string; leadMs: number; v?: string; opus?: string; ov?: string }
+/** A take: its FLAC (`file`, fingerprint `v`) and its Opus copy (`opus`, `ov`). `trimDb` evens it out with the other takes. */
+interface TakeDef { file: string; leadMs: number; trimDb?: number; v?: string; opus?: string; ov?: string }
 interface LayerDef { loudDb: number; takes: TakeDef[] }
 interface RowDef { tag: RowTag; name: string; gainDb: number; floorMs: number; chokes: RowTag[]; layers: LayerDef[] }
 interface Manifest { rows: RowDef[] }
 
-interface Take { buffer: AudioBuffer; lead: number }
+interface Take { buffer: AudioBuffer; lead: number; trim: number }
 interface Layer { loudDb: number; takes: Take[] }
 interface Row { def: RowDef; layers: Layer[]; lastTake: Take | null }
 /** A sounding hit. `at`: the moment it was played for (its beat, before any lead-in). `v`: how hard
- *  it was drawn. `run`: how many quick hits in a row led up to it (see `roll`). */
-interface Voice { src: AudioBufferSourceNode; gain: GainNode; base: number; at: number; v: number; run: number }
+ *  it was drawn. `run`: how many quick hits in a row led up to it (see `roll`). `player`: whose hit it
+ *  is (see PLAYERS). `damp`: from when, and how fast, it is being damped (see DAMP). */
+interface Voice {
+  src: AudioBufferSourceNode; gain: GainNode; base: number; at: number; v: number; run: number;
+  player: number; damp: { from: number; tau: number } | null;
+}
 
 /** A row's fader: level in dB (0 = the kit's own level), mute and solo. */
 export interface RowMix { db: number; mute: boolean; solo: boolean }
@@ -45,11 +49,40 @@ const CHOKE_FADE = 0.004; // seconds: short enough to feel instant, long enough 
 // drummer rolls: lighter strokes, less of the drum's body, the wires buzzing on from one to the next.
 const ROLL_ROW: RowTag = 'SD';
 const ROLL_FROM = 0.1; // seconds between hits (150 BPM): from here down it starts to be a roll
-const ROLL_FULL = 0.06; // (250 BPM): from here down it is all roll
+const ROLL_FULL = 0.065; // (230 BPM): from here down it is all roll
 const ROLL_SOFTER = 0.12; // how much lighter a full roll's strokes are (share of their velocity)
 const ROLL_BODY_DB = -5; // how much of the body (below about 300 Hz) a full roll loses
-const ROLL_BUZZ = 0.06; // seconds a stroke rings on under the next one
+const ROLL_BUZZ = 1.2; // how long a stroke rings on under the next one, in strokes
+const ROLL_LEVEL = 0.06; // seconds between hits: faster than this, each stroke is a little quieter
 const ACCENT = 0.08; // drawn this much harder than the hit before: an accent, played in full
+
+// Around 240 BPM single strokes are too far apart to run together, so each stick bounces once: a
+// softer stroke halfway to the next. At 300 BPM the strokes do it by themselves, with no bounce.
+const BOUNCE_DB = -8; // how much softer than its stroke
+const BOUNCE = [0.05, 0.057, 0.068, 0.078]; // seconds between hits: comes in, full from, full to, gone
+
+// The shaker, faster than a hand goes, is damped before each next shake so they can be told apart.
+// (Not for skins: tried on toms and hand drums, it made them sound like an engine.)
+// Seconds between hits: where it starts, and where it is complete.
+const DAMP: Partial<Record<RowTag, [number, number]>> = { SH: [0.075, 0.058] };
+// Faster than one person can play, more join in and take turns (neg2sode's idea): each a little early
+// or late, with a sound and a place of their own, and each one's hit rings until their own next.
+// `joins`: how close hits are (seconds) when the second, third, fourth person joins. `loose`: how
+// far off the beat they are, as a share of the gap. `ring`: how long a hit fades under the same
+// player's next one, in gaps of the row.
+interface Crowd { joins: number[]; loose: number; ring: number }
+const from = (...joins: number[]): Crowd => ({ joins, loose: 0.1, ring: 0.5 });
+const PLAYERS: Partial<Record<RowTag, Crowd>> = {
+  CP: { joins: [0.085, 0.064, 0.045], loose: 0.14, ring: 0.5 }, // 176, 234, 333 BPM
+  CR: { joins: [0.3], loose: 0, ring: 1.5 }, // the left and the right crash
+  CL: from(0.08, 0.055), // 188, 273 BPM
+  PH: from(0.068, 0.045), HT: from(0.068, 0.045), DB: from(0.068, 0.045), CB: from(0.068, 0.045), OH: from(0.068, 0.045), // 220 BPM
+  FT: from(0.056, 0.04), BG: from(0.056, 0.04), CG: from(0.056, 0.04), CH: from(0.056, 0.04), RD: from(0.056, 0.04), TB: from(0.056, 0.04), // 268 BPM
+};
+const PLAYER_RATE = [1, 0.945, 1.05, 0.9]; // each one's pitch
+const PLAYER_PAN = [-0.3, 0.3, 0.12, -0.12]; // and place, left to right
+/** Rows whose last sound fades gently under a new hit (seconds), however slowly they're played. */
+const RING_ON: Partial<Record<RowTag, number>> = { SH: 0.06, CR: 0.25 };
 
 type Session = { type: string };
 const session = () => (navigator as Navigator & { audioSession?: Session }).audioSession;
@@ -63,7 +96,10 @@ export class Engine {
   get ctx() { return this._ctx as AudioContext; }
   private master!: GainNode;
   private rows = new Map<RowTag, Row>();
-  private voices = new Map<RowTag, Voice>();
+  /** Each row's sounding hits: one per player at most. */
+  private voices = new Map<RowTag, Voice[]>();
+  /** Each row's last hit, sounding or not. */
+  private last = new Map<RowTag, Voice>();
   /** Every booked or sounding voice, so Stop can silence hits that haven't started yet. */
   private live = new Set<Voice>();
   private buses = new Map<RowTag, GainNode>();
@@ -131,6 +167,7 @@ export class Engine {
     const old = this._ctx;
     this.live.clear();
     this.voices.clear();
+    this.last.clear();
     this.claimSession(true);
     this.build();
     this.renewals++;
@@ -378,7 +415,7 @@ export class Engine {
       });
       done += weight;
       onProgress?.({ toPlay: Math.min(1, done / need), share: done / total, playable: this.ready, kept });
-      return { buffer, lead: (t.leadMs ?? 0) / 1000 };
+      return { buffer, lead: (t.leadMs ?? 0) / 1000, trim: t.trimDb ?? 0 };
     };
     // A row joins as soon as it has one take of every strength (strengths differ far more
     // than takes of one strength do); its other takes are added as they arrive.
@@ -450,14 +487,21 @@ export class Engine {
     const row = this.rows.get(tag);
     if (!row) return;
 
-    const { amount: roll, run, gap } = preview ? { amount: 0, run: 0, gap: Infinity } : this.roll(tag, v, when);
+    const last = preview ? undefined : this.last.get(tag);
+    const since = last ? when - last.at : Infinity;
+    const gap = since > 1e-6 ? since : Infinity;
+    const { amount: roll, run } = this.roll(tag, v, gap, last);
+    const crowd = PLAYERS[tag];
+    const players = crowd ? 1 + crowd.joins.filter((j) => gap < j).length : 1;
+    const player = players > 1 ? ((last?.player ?? 0) + 1) % players : 0;
 
     // Velocity → target loudness, relative to the loudest strength (0 dB).
     const lowest = Math.min(...row.layers.map((l) => l.loudDb));
     const range = Math.max(24, -lowest);
     let target = -(1 - v * (1 - ROLL_SOFTER * roll)) * range;
     // Faster than a full roll, more strokes ring at once: each a little quieter, so it doesn't swell.
-    if (roll && gap < ROLL_FULL) target += 10 * Math.log10(Math.max(gap, 0.005) / ROLL_FULL) * roll;
+    if (roll && gap < ROLL_LEVEL) target += 10 * Math.log10(Math.max(gap, 0.005) / ROLL_LEVEL) * roll;
+    if (players > 1) target += 5 * Math.log10(Math.min(1, Math.max(gap, 0.005) / crowd!.joins[0]));
     let layer = row.layers[0];
     for (const l of row.layers) if (Math.abs(l.loudDb - target) < Math.abs(layer.loudDb - target)) layer = l;
     const trimDb = Math.max(-30, Math.min(4, target - layer.loudDb));
@@ -470,14 +514,16 @@ export class Engine {
     // Sounds that swell (shakes) start early by their lead-in, so the loud part lands on `when`.
     // If that moment has already passed (a tap, or a late booking), skip into the sound instead.
     const now = this.ctx.currentTime;
-    const startAt = preview ? now : Math.max(now, when - take.lead);
-    const offset = preview ? take.lead : Math.max(0, now - (when - take.lead));
+    const beat = players > 1 ? when + (Math.random() * 2 - 1) * crowd!.loose * gap : when;
+    const startAt = preview ? now : Math.max(now, beat - take.lead);
+    const offset = preview ? take.lead : Math.max(0, now - (beat - take.lead));
 
     const src = this.ctx.createBufferSource();
     src.buffer = take.buffer;
     if (rate !== 1) src.playbackRate.value = rate;
     const gain = this.ctx.createGain();
-    const base = dbToGain(row.def.gainDb + trimDb);
+    const base = dbToGain(row.def.gainDb + trimDb + take.trim);
+    let level = base; // where the volume stands until the sound is stopped
     gain.gain.setValueAtTime(base, startAt);
     let out: AudioNode = src;
     // Sounds with only one recorded strength get a little duller when played softly.
@@ -498,28 +544,51 @@ export class Engine {
       // The two hands never sound quite alike.
       src.playbackRate.value = rate * (1 + (run % 2 ? 0.012 : -0.012) * roll);
     }
-    out.connect(gain).connect(this.buses.get(tag) ?? this.master);
+    out.connect(gain);
+    out = gain;
+    if (players > 1) {
+      src.playbackRate.value = rate * PLAYER_RATE[player];
+      const place = this.ctx.createStereoPanner();
+      place.pan.value = PLAYER_PAN[player];
+      // Placing a mono sound shares it out between left and right, 3 dB down in all: give that back.
+      if (take.buffer.numberOfChannels === 1) gain.gain.setValueAtTime((level = base * Math.SQRT2), startAt);
+      out = gain.connect(place);
+    }
+    out.connect(this.buses.get(tag) ?? this.master);
 
     if (preview) {
       src.start(startAt, offset);
       src.onended = () => { src.disconnect(); gain.disconnect(); };
       return;
     }
+    const bounce = roll && run > 1 ? Math.min(1, (gap - BOUNCE[0]) / (BOUNCE[1] - BOUNCE[0]), (BOUNCE[3] - gap) / (BOUNCE[3] - BOUNCE[2])) : 0;
+    if (bounce > 0.01) this.bounce(row, layer, gain, bounce * dbToGain(BOUNCE_DB), src.playbackRate.value, when + gap / 2);
+
     // A new hit on a row stops what that row was still ringing, on its beat, not when its lead-in
     // starts: a shake swells for up to 0.12 s, and stopping the last one there left a hole before
     // every beat. The old sound fades for as long as the new one swelled. A closing hat also stops the
     // open hat, as a foot on the pedal would, but only a sound that began before it (notes drawn
     // at the same moment both sound) and only if the closing hat can be heard: a muted row, or one
     // left out by a solo, is as if it weren't there.
-    this.choke(tag, Math.max(startAt, when), when, Math.max(CHOKE_FADE, take.lead, ROLL_BUZZ * roll));
+    const under = players > 1 ? crowd!.ring * gap : RING_ON[tag] ?? 0;
+    const fade = Math.max(CHOKE_FADE, take.lead, roll ? ROLL_BUZZ * gap * roll : 0, under);
+    this.choke(tag, Math.max(startAt, beat), when, fade, players > 1 ? player : undefined);
     if (this.audible(tag)) for (const other of row.def.chokes) this.choke(other, startAt, when);
     src.start(startAt, offset);
-    const voice = { src, gain, base, at: when, v, run };
-    this.voices.set(tag, voice);
+    const [starts, full] = DAMP[tag] ?? [0, 0];
+    const damping = gap < starts ? Math.min(1, (starts - gap) / (starts - full)) : 0;
+    let damp: Voice['damp'] = null;
+    if (damping) {
+      damp = { from: Math.max(startAt, beat) + 0.25 * gap, tau: (0.45 * gap) / damping };
+      gain.gain.setTargetAtTime(0, damp.from, damp.tau);
+    }
+    const voice: Voice = { src, gain, base: level, at: when, v, run, player, damp };
+    this.voices.set(tag, [...(this.voices.get(tag) ?? []), voice]);
+    this.last.set(tag, voice);
     this.live.add(voice);
     src.onended = () => {
       this.live.delete(voice);
-      if (this.voices.get(tag) === voice) this.voices.delete(tag);
+      this.drop(tag, voice);
       src.disconnect();
       gain.disconnect();
     };
@@ -529,28 +598,54 @@ export class Engine {
    * How much a hit is part of a roll (0–1), from how soon it follows the row's last one. A single
    * quick pair (a flam, a double) keeps most of its weight; from the third hit on it is a roll.
    */
-  private roll(tag: RowTag, v: number, when: number) {
-    const last = tag === ROLL_ROW ? this.voices.get(tag) : undefined;
-    const gap = last ? when - last.at : Infinity;
-    if (!last || gap <= 1e-6 || gap >= ROLL_FROM) return { amount: 0, run: 0, gap };
+  private roll(tag: RowTag, v: number, gap: number, last?: Voice) {
+    if (tag !== ROLL_ROW || !last || gap >= ROLL_FROM) return { amount: 0, run: 0 };
     const run = last.run + 1;
-    if (v > last.v + ACCENT) return { amount: 0, run, gap };
-    const amount = Math.min(1, (ROLL_FROM - gap) / (ROLL_FROM - ROLL_FULL)) * (run === 1 ? 0.4 : 1);
-    return { amount, run, gap };
+    if (v > last.v + ACCENT) return { amount: 0, run };
+    return { amount: Math.min(1, (ROLL_FROM - gap) / (ROLL_FROM - ROLL_FULL)) * (run === 1 ? 0.4 : 1), run };
   }
 
-  /** Stop what row `tag` is ringing, at `when`, if it began before the moment `at`. */
-  private choke(tag: RowTag, when: number, at: number, fade = CHOKE_FADE) {
-    const voice = this.voices.get(tag);
-    if (!voice || voice.at >= at - 1e-6) return;
-    voice.gain.gain.setValueAtTime(voice.base, when);
-    voice.gain.gain.linearRampToValueAtTime(0, when + fade);
-    try {
-      voice.src.stop(when + fade + 0.002);
-    } catch {
-      /* already stopped */
+  /** A stick's bounce: another take of its stroke, softer, through the same volume, so whatever stops the stroke stops it too. */
+  private bounce(row: Row, layer: Layer, gain: GainNode, level: number, rate: number, at: number) {
+    const now = this.ctx.currentTime;
+    if (at < now) return;
+    const others = layer.takes.filter((t) => t !== row.lastTake);
+    const take = others[Math.floor(Math.random() * others.length)] ?? layer.takes[0];
+    const src = this.ctx.createBufferSource();
+    src.buffer = take.buffer;
+    src.playbackRate.value = rate;
+    const body = this.ctx.createBiquadFilter(), soft = this.ctx.createGain();
+    body.type = 'lowshelf';
+    body.frequency.value = 300;
+    body.gain.value = ROLL_BODY_DB * 2;
+    soft.gain.value = level;
+    src.connect(body).connect(soft).connect(gain);
+    src.start(at);
+    // Long gone by the time the stroke's own volume has faded out.
+    src.stop(at + 0.3);
+    src.onended = () => { src.disconnect(); body.disconnect(); soft.disconnect(); };
+  }
+
+  private drop(tag: RowTag, voice: Voice) {
+    const left = this.voices.get(tag)?.filter((x) => x !== voice);
+    if (left?.length) this.voices.set(tag, left); else this.voices.delete(tag);
+  }
+
+  /** Stop what row `tag` is ringing (only `player`'s, if given), at `when`, if it began before the moment `at`. */
+  private choke(tag: RowTag, when: number, at: number, fade = CHOKE_FADE, player?: number) {
+    for (const voice of this.voices.get(tag) ?? []) {
+      if (voice.at >= at - 1e-6 || (player !== undefined && voice.player !== player)) continue;
+      const g = voice.gain.gain, d = voice.damp;
+      // A damped sound fades on from where the damping has brought it.
+      g.setValueAtTime(d && when > d.from ? voice.base * Math.exp(-(when - d.from) / d.tau) : voice.base, when);
+      g.linearRampToValueAtTime(0, when + fade);
+      try {
+        voice.src.stop(when + fade + 0.002);
+      } catch {
+        /* already stopped */
+      }
+      this.drop(tag, voice);
     }
-    this.voices.delete(tag);
   }
 
   /** Set the faders (all rows at once); takes effect immediately, also on ringing sounds. */
@@ -589,6 +684,7 @@ export class Engine {
     }
     this.live.clear();
     this.voices.clear();
+    this.last.clear();
   }
 }
 
