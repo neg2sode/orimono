@@ -14,8 +14,9 @@ interface Manifest { rows: RowDef[] }
 interface Take { buffer: AudioBuffer; lead: number }
 interface Layer { loudDb: number; takes: Take[] }
 interface Row { def: RowDef; layers: Layer[]; lastTake: Take | null }
-/** A sounding hit. `at`: the moment it was played for (its beat, before any lead-in). */
-interface Voice { src: AudioBufferSourceNode; gain: GainNode; base: number; at: number }
+/** A sounding hit. `at`: the moment it was played for (its beat, before any lead-in). `v`: how hard
+ *  it was drawn. `run`: how many quick hits in a row led up to it (see `roll`). */
+interface Voice { src: AudioBufferSourceNode; gain: GainNode; base: number; at: number; v: number; run: number }
 
 /** A row's fader: level in dB (0 = the kit's own level), mute and solo. */
 export interface RowMix { db: number; mute: boolean; solo: boolean }
@@ -39,6 +40,16 @@ const HEDGE_MS = 3000;
 const LANES = 6;
 
 const CHOKE_FADE = 0.004; // seconds: short enough to feel instant, long enough not to click
+
+// The snare's roll. Full hits this close together pile up into mud, so a quick run is played as a
+// drummer rolls: lighter strokes, less of the drum's body, the wires buzzing on from one to the next.
+const ROLL_ROW: RowTag = 'SD';
+const ROLL_FROM = 0.1; // seconds between hits (150 BPM): from here down it starts to be a roll
+const ROLL_FULL = 0.06; // (250 BPM): from here down it is all roll
+const ROLL_SOFTER = 0.12; // how much lighter a full roll's strokes are (share of their velocity)
+const ROLL_BODY_DB = -5; // how much of the body (below about 300 Hz) a full roll loses
+const ROLL_BUZZ = 0.06; // seconds a stroke rings on under the next one
+const ACCENT = 0.08; // drawn this much harder than the hit before: an accent, played in full
 
 type Session = { type: string };
 const session = () => (navigator as Navigator & { audioSession?: Session }).audioSession;
@@ -439,10 +450,14 @@ export class Engine {
     const row = this.rows.get(tag);
     if (!row) return;
 
+    const { amount: roll, run, gap } = preview ? { amount: 0, run: 0, gap: Infinity } : this.roll(tag, v, when);
+
     // Velocity → target loudness, relative to the loudest strength (0 dB).
     const lowest = Math.min(...row.layers.map((l) => l.loudDb));
     const range = Math.max(24, -lowest);
-    const target = -(1 - v) * range;
+    let target = -(1 - v * (1 - ROLL_SOFTER * roll)) * range;
+    // Faster than a full roll, more strokes ring at once: each a little quieter, so it doesn't swell.
+    if (roll && gap < ROLL_FULL) target += 10 * Math.log10(Math.max(gap, 0.005) / ROLL_FULL) * roll;
     let layer = row.layers[0];
     for (const l of row.layers) if (Math.abs(l.loudDb - target) < Math.abs(layer.loudDb - target)) layer = l;
     const trimDb = Math.max(-30, Math.min(4, target - layer.loudDb));
@@ -473,6 +488,16 @@ export class Engine {
       src.connect(lp);
       out = lp;
     }
+    if (roll) {
+      const body = this.ctx.createBiquadFilter();
+      body.type = 'lowshelf';
+      body.frequency.value = 300;
+      body.gain.value = ROLL_BODY_DB * roll;
+      out.connect(body);
+      out = body;
+      // The two hands never sound quite alike.
+      src.playbackRate.value = rate * (1 + (run % 2 ? 0.012 : -0.012) * roll);
+    }
     out.connect(gain).connect(this.buses.get(tag) ?? this.master);
 
     if (preview) {
@@ -480,14 +505,16 @@ export class Engine {
       src.onended = () => { src.disconnect(); gain.disconnect(); };
       return;
     }
-    // A new hit on a row stops what that row was still ringing. A closing hat also stops the
+    // A new hit on a row stops what that row was still ringing, on its beat, not when its lead-in
+    // starts: a shake swells for up to 0.12 s, and stopping the last one there left a hole before
+    // every beat. The old sound fades for as long as the new one swelled. A closing hat also stops the
     // open hat, as a foot on the pedal would, but only a sound that began before it (notes drawn
     // at the same moment both sound) and only if the closing hat can be heard: a muted row, or one
     // left out by a solo, is as if it weren't there.
-    this.choke(tag, startAt, when);
+    this.choke(tag, Math.max(startAt, when), when, Math.max(CHOKE_FADE, take.lead, ROLL_BUZZ * roll));
     if (this.audible(tag)) for (const other of row.def.chokes) this.choke(other, startAt, when);
     src.start(startAt, offset);
-    const voice = { src, gain, base, at: when };
+    const voice = { src, gain, base, at: when, v, run };
     this.voices.set(tag, voice);
     this.live.add(voice);
     src.onended = () => {
@@ -498,14 +525,28 @@ export class Engine {
     };
   }
 
+  /**
+   * How much a hit is part of a roll (0–1), from how soon it follows the row's last one. A single
+   * quick pair (a flam, a double) keeps most of its weight; from the third hit on it is a roll.
+   */
+  private roll(tag: RowTag, v: number, when: number) {
+    const last = tag === ROLL_ROW ? this.voices.get(tag) : undefined;
+    const gap = last ? when - last.at : Infinity;
+    if (!last || gap <= 1e-6 || gap >= ROLL_FROM) return { amount: 0, run: 0, gap };
+    const run = last.run + 1;
+    if (v > last.v + ACCENT) return { amount: 0, run, gap };
+    const amount = Math.min(1, (ROLL_FROM - gap) / (ROLL_FROM - ROLL_FULL)) * (run === 1 ? 0.4 : 1);
+    return { amount, run, gap };
+  }
+
   /** Stop what row `tag` is ringing, at `when`, if it began before the moment `at`. */
-  private choke(tag: RowTag, when: number, at: number) {
+  private choke(tag: RowTag, when: number, at: number, fade = CHOKE_FADE) {
     const voice = this.voices.get(tag);
     if (!voice || voice.at >= at - 1e-6) return;
     voice.gain.gain.setValueAtTime(voice.base, when);
-    voice.gain.gain.linearRampToValueAtTime(0, when + CHOKE_FADE);
+    voice.gain.gain.linearRampToValueAtTime(0, when + fade);
     try {
-      voice.src.stop(when + CHOKE_FADE + 0.002);
+      voice.src.stop(when + fade + 0.002);
     } catch {
       /* already stopped */
     }
