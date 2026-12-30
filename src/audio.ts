@@ -1,6 +1,7 @@
 // Sample playback (§10.4): velocity picks the closest recorded strength, takes alternate at
 // random (never the same twice in a row), sounds ring past their cell, and each row
 // chokes its own previous sound. A closed or pedal hat also chokes the open hat.
+// Fast hits: the snare rolls (ROLL_*), and on other rows more players join in (PLAYERS).
 
 import { firstVisit, pipedFetch } from './firstvisit';
 import type { RowTag } from './constants';

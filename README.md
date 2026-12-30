@@ -99,7 +99,7 @@ The button at the top right shows where you are and where a press takes you.
 | `src/export.ts` | Export WAV (rendered offline, seamless loop) and MIDI |
 | `src/confetti.ts` | The confetti for the gift box |
 | `src/random.ts` | Random fill into the user's groups (twelve styles) |
-| `src/audio.ts` | Sample playback: velocity → strength, random takes, spill-over, choke |
+| `src/audio.ts` | Sample playback: velocity → strength, random takes, spill-over, choke, and fast playing (below) |
 | `src/scheduler.ts` | Lookahead scheduler on the audio clock |
 | `src/layout.ts` | Geometry and hit-testing |
 | `src/render.ts` | Canvas drawing: strings, beads, string physics, number strip |
@@ -130,6 +130,19 @@ Percussion, all CC0: [VCSL](https://github.com/sgossner/VCSL) by Versilian Studi
 [FreePats World Percussion](https://freepats.zenvoid.org/Percussion/world-and-rare-percussion.html) (egg shaker).
 
 Changes made to all of them: hits trimmed, mixed to stereo, EQ'd, some shortened, levels set.
+### Fast playing
+
+Hits that come faster than a person could play them are not just the same sample cut short again and again:
+
+- **More players join in.** On most rows a second player (for claps up to four) takes turns with the first, each a
+  little early or late, with a pitch and a place in the stereo of their own. Your rhythm stays as drawn.
+- **The snare rolls:** from 150 BPM on every thread it eases into lighter strokes that buzz on into each other,
+  complete at 230. The first hit and accents stay full.
+- **Two crashes,** left and right, take turns, and both ring on.
+
+What counts is the time between hits, so a split thread at a slow tempo does the same. The settings are at the top of
+`src/audio.ts`.
+
 The processed sounds in `public/kit/` are under the same licences as their sources.
 
 `tools/build_kit.py` builds `public/kit/` (trimmed FLAC + `manifest.json`) from those libraries, which live
