@@ -92,6 +92,8 @@ let savedMix: Partial<Record<RowTag, RowMix>> | null = null;
 
 let items: Item[] = [];
 let cur = 0; // the open fabric
+/** A tempo as it is shown; it is kept exact (see exactTempo). */
+const toShow = (bpm: number) => Math.round(bpm * 10) / 10;
 let projectBpm = fresh().bpm;
 let seen = false; // has the table of fabrics been visited yet?
 // The welcome: shown once, with Play in the middle of it. Pressing Play starts the music and the
@@ -144,7 +146,7 @@ if (location.hash.length > 1) {
     projectBpm = got.bpm;
     cur = 0;
   } else if (items.length < MAX_FABRICS) {
-    items.push(makeItem(got.pattern, got.bpm === projectBpm ? null : got.bpm)); // another tempo: it keeps its own
+    items.push(makeItem(got.pattern, got.bpm === toShow(projectBpm) ? null : got.bpm)); // another tempo: it keeps its own
     cur = items.length - 1;
   } else {
     arrivalNote = NOTICE.linkTableFull;
@@ -335,13 +337,15 @@ const ownTempo = () => !tableOpen && items[cur].bpm !== null;
 const baseBpm = () => (tableOpen ? projectBpm : bpmOf(items[cur]));
 /** During a long steady run of taps the decimal always shows (120.0 too), so the toolbar doesn't shift from tap to tap. */
 let fineTaps = false;
-const tempoReading = () => Math.round((listening() ? localBpm ?? baseBpm() : baseBpm()) * tempoScale() * 10) / 10;
+/** The tempo is kept exactly as tapped or multiplied (31.2468…), so it neither drifts from the music nor loses
+ *  anything when multiplied later, also after a reload; only what is shown is rounded. */
+const exactTempo = () => (listening() ? localBpm ?? baseBpm() : baseBpm()) * tempoScale();
+const tempoReading = () => toShow(exactTempo());
 function setTempo(reading: number) {
   if (listening()) { localBpm = reading / tempoScale(); updatePanel(); }
   else {
-    const v = Math.round(reading * 10) / 10;
-    if (ownTempo()) items[cur].bpm = v; // a cut fabric: its own tempo
-    else projectBpm = v; // the table's tempo: every tied fabric plays at it
+    if (ownTempo()) items[cur].bpm = reading; // a cut fabric: its own tempo
+    else projectBpm = reading; // the table's tempo: every tied fabric plays at it
     save();
     updatePanel();
     if (tableOpen && !tableBusy) renderTable(); // cut fabrics keep their length, so their share of the cloth changes
@@ -358,16 +362,16 @@ let tempoPicked = false;
 let ratio = { base: 0, n: 1, gives: NaN };
 /** If the tempo was changed some other way since, start from it: at the ratio showing, or at ×1 if none is. */
 function syncRatio() {
-  const now = tempoReading();
+  const now = exactTempo();
   if (now === ratio.gives) return;
   const n = tempoPicked ? ratio.n : 1;
   ratio = { base: now / n, n, gives: now };
 }
 /** The highest ratio that keeps the tempo within the knob's range. */
 const maxRatio = () => Math.max(ratio.n, Math.floor(BPM_MAX / ratio.base + 0.001));
-/** Set the tempo to n times `base`, to `places` decimals. */
-function setRatio(n: number, base = ratio.base, places = 1) {
-  const v = Math.max(BPM_MIN, Math.min(BPM_MAX, Number((base * n).toFixed(places))));
+/** Set the tempo to n times `base`; `whole`: to whole BPM (few taps, too uneven for more). */
+function setRatio(n: number, base = ratio.base, whole = false) {
+  const v = Math.max(BPM_MIN, Math.min(BPM_MAX, whole ? Math.round(base * n) : Number((base * n).toFixed(6)))); // 6: no 93.60000000000001
   ratio = { base, n, gives: v };
   setTempo(v);
 }
@@ -406,7 +410,7 @@ function showRatio() {
 function updatePanel() {
   showRatio();
   const p = pattern();
-  const shown = tempoReading(), real = shown / tempoScale();
+  const shown = tempoReading(), real = exactTempo() / tempoScale();
   $('bpm').textContent = shown.toFixed(shown % 1 || fineTaps ? 1 : 0);
   document.querySelector('.tempo')!.classList.toggle('local', listening());
   document.querySelector('.tempo')!.classList.toggle('own', !listening() && ownTempo());
@@ -1473,7 +1477,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     startX = e.clientX;
     startY = e.clientY;
     dragging = false;
-    beforeTap = tempoReading();
+    beforeTap = exactTempo();
     history.begin();
     // The marks show on a first press, but don't flicker with every tap of a run.
     if (e.timeStamp - lastTap > 2000) hold(true);
@@ -1481,9 +1485,8 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     const tapped = taps.tap(e.timeStamp);
     showFine(taps.fine);
     if (tapped !== null) {
-      const places = taps.fine ? 1 : 0;
-      if (listening()) setTempo(clampBpm(Number(tapped.toFixed(places))));
-      else setRatio(tempoPicked ? ratio.n : 1, tapped, places); // the ratio showing stays: at ×4, a tap goes on lasting four threads
+      if (listening()) setTempo(clampBpm(taps.fine ? tapped : Math.round(tapped)));
+      else setRatio(tempoPicked ? ratio.n : 1, tapped, !taps.fine); // the ratio showing stays: at ×4, a tap goes on lasting four threads
     }
     // Each tap is answered by a beat of the number, also the first two, which set nothing yet.
     for (const el of [knob, digits]) { el.classList.remove('tapped'); void el.offsetWidth; el.classList.add('tapped'); }
@@ -1567,7 +1570,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
   });
   input.addEventListener('blur', () => {
     const v = parseFloat(input.value);
-    if (!Number.isNaN(v)) setTempo(clampBpm(v));
+    if (!Number.isNaN(v)) setTempo(clampBpm(toShow(v)));
     input.hidden = true;
   });
 }
@@ -2180,9 +2183,9 @@ function renderTable() {
     const picked = i === tableSel && picks.size < 2; // the bow is cut or tied one fabric at a time
     const label = () => {
       tie.title = !picked ? "A bow in the tie to the table's tempo. Pick the fabric's number to cut or tie it"
-        : it.bpm === null ? 'Cut: this fabric keeps a tempo of its own (set it inside, with the tempo knob)' : `Tie: follow the table's tempo again (its own is ${it.bpm} BPM)`;
+        : it.bpm === null ? 'Cut: this fabric keeps a tempo of its own (set it inside, with the tempo knob)' : `Tie: follow the table's tempo again (its own is ${toShow(it.bpm)} BPM)`;
       tie.dataset.mark = it.bpm === null ? SCISSORS : '⋈';
-      n.title = `Fabric ${i + 1}, ${lengthOf(it)}${it.bpm !== null ? `, own tempo ${it.bpm} BPM` : ''}. Tap to pick; drag to move it, onto the drawer for a copy, or onto the bin`;
+      n.title = `Fabric ${i + 1}, ${lengthOf(it)}${it.bpm !== null ? `, own tempo ${toShow(it.bpm)} BPM` : ''}. Tap to pick; drag to move it, onto the drawer for a copy, or onto the bin`;
     };
     label();
     // With the number picked, a press on the bow cuts (or ties) it. Otherwise the bow is just
@@ -2552,7 +2555,7 @@ function renderShelf() {
     el.style.left = `${f.x}px`;
     el.style.top = `${f.y}px`;
     far = Math.max(far, f.x! + w);
-    el.title = `${n} thread${n === 1 ? '' : 's'}${f.bpm !== null ? `, own tempo ${f.bpm} BPM` : ''}. Drag to move it about the drawer, down to the table for a copy, or onto the bin; tap to pick`;
+    el.title = `${n} thread${n === 1 ? '' : 's'}${f.bpm !== null ? `, own tempo ${toShow(f.bpm)} BPM` : ''}. Drag to move it about the drawer, down to the table for a copy, or onto the bin; tap to pick`;
     drawCloth(el, f.pattern, w, SHELF_H);
     dragStored(el, i);
     shelfEl.append(el);
