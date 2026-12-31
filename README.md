@@ -32,7 +32,7 @@ Other commands:
 - **Random:** fills your groups (or the selection) with a beat in one of twelve styles, a different one each press
   (Shift-click: the same style again). Notes you drew yourself stay.
 - **Tempo knob:** drag up or right for faster, down or left for slower (Shift for fine), or scroll.
-  Or tap a steady beat on it: from the third tap, the tempo follows, to one decimal from the 8th. To start right on a beat of the music, hold Play down and let go on the beat. Double-tap the number to type an exact tempo.
+  Or tap a steady beat on it: from the third tap, the tempo follows, to one decimal from the 8th. To start right on a beat of the music, hold Play (or Space) down and let go on the beat. Double-tap the number to type an exact tempo.
 - Space: Play/Stop · ⌘S / ⌘O: save / open the project · ⌘Z / ⇧⌘Z: undo/redo · Delete: clear selection · M: merge · ⌘D: duplicate · Esc: deselect.
 - Everything autosaves in the browser. Click the length readout to start a fabric from scratch
   (with only one fabric, that resets the tempo and row levels too). On the table, the same readout clears the
