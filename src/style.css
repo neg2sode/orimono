@@ -608,6 +608,8 @@ body.intro .welcome-card li + li + li { animation-delay: 6.5s; }
 body #welcome-play.nudge { animation: nudge 0.6s; }
 /* Stop, as the fabric first comes round: the same swell, to say where it is. */
 #play.swell { animation: nudge 0.6s; }
+#play { transition: scale 0.12s, box-shadow 0.12s; }
+#play.held { scale: 0.93; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 45%, transparent); } /* let go on the beat */
 @media (prefers-reduced-motion: reduce) { body #welcome-play.nudge, #play.swell { animation: nudge-still 0.6s; } }
 /* On the table a touch can swipe the toolbar down to pull the drawer out, and up to push it back. */
 body.at-table #panel, .drawer-lip { touch-action: none; }

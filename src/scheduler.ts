@@ -10,6 +10,14 @@ import type { Engine } from './audio';
 import type { Pattern } from './model';
 
 const WAKE_MS = 25;
+/** Playing starts this long after Play is pressed, so its first notes can be booked; or this long after a held
+ *  Play is let go, when every moment counts. */
+const START_S = 0.06;
+const SOON_S = 0.005;
+/** Started late for the beat it belongs to, playing makes it up over the first threads, each shorter by up to this much of itself. */
+const CATCH_UP = 0.2;
+/** The most it makes up (s): beyond any real headphones, the browser's word is not to be trusted. */
+const CATCH_MOST_S = 0.4;
 const AHEAD_S = 0.15; // must exceed the longest sample lead-in (≤ 0.12 s)
 
 /** Hits that share one moment. `start` marks the first moment of a thread (the playhead moves). */
@@ -32,6 +40,8 @@ export class Scheduler {
   /** When the current thread starts, and how much of it (0–1) is already booked. */
   private threadTime = 0;
   private booked = 0;
+  /** How far playing still is behind the beat it was started on, in seconds. */
+  private behind = 0;
   /** Moments already booked, waiting for their time, for the playhead and string plucks. */
   private queue: Fired[] = [];
   /** Playing a stretch once: the id of its last thread, and (once booked) when it ends. */
@@ -56,8 +66,10 @@ export class Scheduler {
 
   constructor(private engine: Engine, private pattern: () => Pattern, private fabric: () => number = () => 0) {}
 
-  /** Loop the whole pattern (from thread `at`), or with `once` play threads from..to (indices, and only `rows`) a single time. */
-  start(once?: { from: number; to: number; rows?: readonly RowTag[] }, at = 0) {
+  /** Loop the whole pattern (from thread `at`), or with `once` play threads from..to (indices, and only `rows`) a single time.
+   *  `when`: the audio time the first thread belongs to, if not straight away. If it has gone by, that thread sounds
+   *  at once, and the next ones come a little quicker until they are where they would have been. */
+  start(once?: { from: number; to: number; rows?: readonly RowTag[] }, at = 0, when?: number) {
     if (this.playing) return;
     this.engine.resume();
     const p = this.pattern();
@@ -67,7 +79,9 @@ export class Scheduler {
     this.lastId = once ? p.threads[Math.min(once.to, p.threads.length - 1)].id : null;
     this.endAt = null;
     this.rows = once?.rows ?? ROWS;
-    this.threadTime = this.startTime = this.engine.ctx.currentTime + 0.06;
+    const now = this.engine.ctx.currentTime;
+    this.threadTime = this.startTime = when === undefined ? now + START_S : Math.max(when, now + SOON_S);
+    this.behind = when === undefined ? 0 : Math.min(this.startTime - when, CATCH_MOST_S);
     this.booked = 0;
     this.tick();
     this.timer = window.setInterval(() => this.tick(), WAKE_MS);
@@ -106,7 +120,7 @@ export class Scheduler {
         this.id = p.threads[this.idx].id;
       }
       const thread = p.threads[this.idx];
-      const dur = threadSeconds(this.tempo(p));
+      const full = threadSeconds(this.tempo(p)), quicker = Math.min(this.behind, full * CATCH_UP), dur = full - quicker;
       // Book the part of this thread, as a fraction, that falls inside the lookahead window.
       const upTo = Math.min(1, (horizon - this.threadTime) / dur);
       if (upTo <= this.booked) break;
@@ -132,6 +146,7 @@ export class Scheduler {
       this.booked = upTo;
       if (upTo < 1) break;
       this.threadTime += dur;
+      this.behind -= quicker;
       this.booked = 0;
       if (thread.id === this.lastId) {
         this.endAt = this.threadTime;

@@ -473,6 +473,15 @@ export class Engine {
     return this.rows.has(tag);
   }
 
+  /** How far the audio clock is ahead of the page's (s): add it to a performance.now() moment, in seconds, for the
+   *  audio time that is heard at that moment, the way to the speakers or headphones included (as far as
+   *  the browser knows it). Null while the sound isn't running. */
+  heardOffset(): number | null {
+    if (this.ctx.state !== 'running') return null;
+    const c = this.ctx as AudioContext & { outputLatency?: number };
+    return c.currentTime - performance.now() / 1000 - (c.outputLatency || c.baseLatency || 0);
+  }
+
   /** Browsers only allow sound after a user gesture. */
   resume() {
     if (this.ctx.state !== 'running') void this.ctx.resume();

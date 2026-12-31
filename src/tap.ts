@@ -5,8 +5,10 @@
 const PAUSE_MS = 2000;
 /** The tempo is set from the third tap: two may be a stray double-tap, and the tempo has no undo. */
 const ENOUGH = 3;
-/** From this many steady taps the tempo is worth showing to 0.1 BPM; before that, uneven fingers would only make the decimal flicker. */
-const FINE = 16;
+/** From this many steady taps the tempo shows to 0.1 BPM. One tap is one thread, so the
+ *  reading is a quarter of a song's BPM, and by the 8th tap rounding it to whole BPM is the bigger error.
+ *  (31 Dec 2026; it was the 16th) */
+const FINE = 8;
 /** At most this many of the latest taps count. */
 const KEEP = 32;
 /** The latest few always count; an older one only while it still lies on the line through the rest (within

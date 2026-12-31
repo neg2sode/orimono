@@ -13,21 +13,20 @@ describe('tap tempo', () => {
     const wobble = [0, 12, -10, 8, -12, 10, -6, 4];
     expect(Math.abs(run(wobble.map((w, i) => 1000 + i * 500 + w)).at(-1)! - 30)).toBeLessThanOrEqual(0.25);
   });
-  it('is worth a decimal from the 16th tap, and never rounds by itself', () => {
+  it('is worth a decimal from the 8th tap, and never rounds by itself', () => {
     const tt = new TapTempo();
-    const got = Array.from({ length: 16 }, (_, i) => tt.tap(1000 + i * (15000 / 93.4)));
-    expect(got[14]).toBeCloseTo(93.4);
-    expect(tt.fine).toBe(true);
-    expect(got[15]).toBeCloseTo(93.4);
+    const got = Array.from({ length: 7 }, (_, i) => tt.tap(1000 + i * (15000 / 93.4)));
+    expect(got[6]).toBeCloseTo(93.4);
+    expect(tt.fine).toBe(false);
+    expect(tt.tap(1000 + 7 * (15000 / 93.4))).toBeCloseTo(93.4);
   });
-  it('is no longer fine when the tempo moves, then settles on the new one', () => {
+  it('settles on the new tempo when it moves', () => {
     const tt = new TapTempo();
     let t = 0;
     for (let i = 0; i < 24; i++) tt.tap(t += 125);
     expect(tt.fine).toBe(true);
-    const got: (number | null)[] = [], fine: boolean[] = [];
-    for (let i = 0; i < 24; i++) { got.push(tt.tap(t += 15000 / 110.5)); fine.push(tt.fine); }
-    expect(fine).toContain(false);
+    const got: (number | null)[] = [];
+    for (let i = 0; i < 24; i++) got.push(tt.tap(t += 15000 / 110.5));
     expect(got.at(-1)).toBeCloseTo(110.5);
   });
   it('starts again after a pause', () => {

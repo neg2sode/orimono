@@ -452,6 +452,15 @@ function showPlaying() {
 let playEnded = 0; // when a play-once stretch finished; the playhead leaves a moment later
 scheduler.onEnd = () => { playEnded = performance.now(); showPlaying(); };
 
+/** When a held Play was let go, while that starts the playing. */
+let releasedAt: number | null = null;
+/** The audio time where the first thread belongs when Play was held and let go on the beat (often just gone by: see
+ *  Scheduler.start), or undefined to start straight away as usual. Among the threads and on the table. */
+function startMoment() {
+  const offset = engine.heardOffset();
+  return releasedAt === null || offset === null ? undefined : releasedAt / 1000 + offset;
+}
+
 function togglePlay() {
   if (!engine.loaded) return;
   const fromWelcome = welcoming;
@@ -473,7 +482,7 @@ function togglePlay() {
     // and round, from wherever the shuttle rests.
     const from = tableOpen ? startPlace() : { it: items[cur], index: 0 };
     playId = from.it.id;
-    scheduler.start(undefined, from.index);
+    scheduler.start(undefined, from.index, startMoment());
     lastRound = scheduler.startTime;
     cameFrom = null;
     stopFade = null;
@@ -760,7 +769,41 @@ document.addEventListener('click', (e) => {
   if (b && e.detail > 0) b.blur();
 });
 
-$('play').onclick = togglePlay;
+// Hold Play and let go on the beat: the moment of letting go is the first thread. A finger already down
+// is quicker and surer than one that has yet to press. An ordinary click is as it always was. Held, the
+// button stays pressed in and glows; sliding off it before letting go calls it off. (neg2sode, 31 Dec 2026)
+{
+  const play = $<HTMLButtonElement>('play'), HOLD_MS = 400;
+  let timer = 0, held = false, ignoreUntil = 0;
+  const letGo = () => { window.clearTimeout(timer); held = false; play.classList.remove('held'); };
+  play.addEventListener('pointerdown', (e) => {
+    letGo();
+    if (e.button !== 0 || !engine.loaded || scheduler.playing || (fibre && zoomGoal === 1)) return;
+    timer = window.setTimeout(() => {
+      held = true;
+      play.classList.add('held');
+      try { play.setPointerCapture(e.pointerId); } catch { /* already let go */ }
+    }, HOLD_MS);
+  });
+  play.addEventListener('pointerup', (e) => {
+    const was = held;
+    letGo();
+    if (!was) return;
+    ignoreUntil = performance.now() + 400; // the click that follows; phones may send none after a long hold
+    const b = play.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom || scheduler.playing) return;
+    releasedAt = e.timeStamp;
+    togglePlay();
+    releasedAt = null;
+  });
+  play.addEventListener('pointercancel', letGo);
+  play.addEventListener('pointerleave', () => { if (!held) letGo(); });
+  play.addEventListener('contextmenu', (e) => e.preventDefault());
+  play.onclick = () => {
+    if (performance.now() < ignoreUntil) { ignoreUntil = 0; return; }
+    togglePlay();
+  };
+}
 // Random: each press picks a style, never the same one twice in a row; Shift keeps the style.
 let lastStyle = -1;
 const randomBtn = $('random');
@@ -3498,7 +3541,7 @@ window.addEventListener('keydown', (e) => {
     // picked into the bin. While the bin is open, its buttons have the keys (Esc shuts it, or
     // steps back from "Empty the bin?").
     if (!binPop.hidden) { if (e.key === 'Escape') { if (!$('bin-sure').hidden) unsure(); else closeBin(); } return; }
-    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); }
     else if (e.key === 'Enter') closeTable(tableSel >= 0 ? tableSel : cur);
     else if (e.key === 'Escape') { if (tableSel >= 0) pickCard(-1); else closeTable(cur); }
     else if (e.key.startsWith('Arrow')) { e.preventDefault(); pickCard(Math.max(0, tableSel + (e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 1))); }
@@ -3507,7 +3550,7 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (shelfSel >= 0) binStored(shelf.fabrics[shelfSel]); else if (picks.size > 1) binFabrics(pickedItems()); else if (tableSel >= 0) binFabrics([items[tableSel]]); }
     return;
   }
-  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); }
   else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); stepHistory(!e.shiftKey); }
   else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); doDuplicate(); }
   else if (mod && e.key.toLowerCase() === 'c') { if (!fibre) doCopy(); }
