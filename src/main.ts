@@ -891,9 +891,11 @@ $('clear').onclick = doClearRect;
 
 // ---------------------------------------------------------------- zoom (fibre · thread · fabric)
 
-/** A yes/no question in the app's own style. Resolves true for yes. */
-function ask(text: string, yes: string): Promise<boolean> {
+/** A yes/no question in the app's own style. Resolves true for yes. `here`: it is about the fabric
+ * in view, so it goes away (as a no) when the view follows the music on. */
+function ask(text: string, yes: string, here = false): Promise<boolean> {
   const dlg = $<HTMLDialogElement>('ask');
+  dlg.classList.toggle('here', here);
   $('ask-text').textContent = text;
   $('ask-yes').textContent = yes;
   dlg.returnValue = 'no';
@@ -955,7 +957,7 @@ async function setFactor(m: number) {
   if (plan.lost) {
     const notes = `${plan.lost} note${plan.lost === 1 ? '' : 's'} between the beats will be cleared.`;
     const from = plan.from.map(times).join(' and ');
-    const ok = await ask(m === 1 ? `Remove the fibres here? ${notes}` : `Change ${from} to ${times(m)} here? ${notes}`, m === 1 ? 'Remove fibres' : `Change to ${times(m)}`);
+    const ok = await ask(m === 1 ? `Remove the fibres here? ${notes}` : `Change ${from} to ${times(m)} here? ${notes}`, m === 1 ? 'Remove fibres' : `Change to ${times(m)}`, true);
     if (!ok || inside !== !!fibre) return;
   }
   if (m === 1) {
@@ -1444,9 +1446,10 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
 }
 
 // New sits behind the length readout: picking it shows what it does before it does it.
+let closeNew = () => {};
 {
   const pop = $('new-pop');
-  const close = () => { pop.hidden = true; $('length').classList.remove('on'); };
+  const close = closeNew = () => { pop.hidden = true; $('length').classList.remove('on'); };
   $('length').onclick = (e) => {
     e.stopPropagation();
     const open = pop.hidden;
@@ -1484,6 +1487,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
 // way is which and the number lights up. The knob works on a log scale, so slow tempos get fine
 // control (about 3 px per BPM near 72, 1 px per BPM near 200), and it always lands on whole BPM.
 // A long steady run of taps settles to one decimal; typing allows one too, on a number keypad.
+let letGoTempo = () => {}; // drop a drag, a run of taps or typing on the tempo
 {
   const knob = $('knob'), tempoBox = document.querySelector<HTMLElement>('.tempo')!;
   const LOG_PER_PX = 0.0045; // change in ln(BPM) per pixel dragged
@@ -1509,10 +1513,12 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     fineTaps = on;
     if (on) fineTimer = window.setTimeout(() => { fineTaps = false; updatePanel(); }, 2000); // the run is over
   };
+  const held = new Set<number>(); // the pointers pressing the knob
   let startX = 0, startY = 0, startU = 0, dragging = false, beforeTap = 0, lastTap = -1e9;
   knob.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     knob.setPointerCapture(e.pointerId);
+    held.add(e.pointerId);
     startX = e.clientX;
     startY = e.clientY;
     dragging = false;
@@ -1549,8 +1555,7 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     change(toBpm(startU + px * LOG_PER_PX * (e.shiftKey ? 0.25 : 1)));
   });
   const done = () => { history.end(); hold(false); updatePanel(); };
-  knob.addEventListener('pointerup', done);
-  knob.addEventListener('pointercancel', done);
+  for (const up of ['pointerup', 'pointercancel'] as const) knob.addEventListener(up, (e) => { held.delete(e.pointerId); done(); });
   // Scroll: a mouse wheel notch is one BPM; a trackpad's many small scroll events add up smoothly.
   let wheelTimer = 0, wheelU = 0, wheeling = false;
   knob.addEventListener('wheel', (e) => {
@@ -1607,6 +1612,17 @@ fileInput.onchange = () => { const f = fileInput.files?.[0]; if (f) void openPro
     if (e.key === 'Enter') input.blur();
     if (e.key === 'Escape') { input.value = ''; input.blur(); }
   });
+  letGoTempo = () => {
+    dragging = false;
+    for (const id of held) if (knob.hasPointerCapture(id)) knob.releasePointerCapture(id);
+    held.clear();
+    taps.reset();
+    showFine(false);
+    window.clearTimeout(wheelTimer);
+    wheeling = false;
+    done();
+    if (!input.hidden) { input.value = ''; input.blur(); }
+  };
   input.addEventListener('blur', () => {
     const v = parseFloat(input.value);
     if (!Number.isNaN(v)) setTempo(clampBpm(toShow(v)));
@@ -1941,17 +1957,36 @@ function hear() {
 }
 
 // Inside a fabric while the whole table plays: when the music runs off the end of the fabric in
-// view, the view slides on with it. Not in the middle of something: then the view stays, and
-// follows the next time the music leaves this fabric. (neg2sode, 28 Dec 2026)
+// view, the view always slides on with it, whatever is going on; to stay and edit, press Stop.
+// (neg2sode, 1 Jan 2027; before, it waited for anyone in the middle of something, and staying
+// sometimes and moving on other times broke the flow.)
 let followDue = false;
-const EDITING_MS = 1500; // notes tapped in one after another count as the middle of something
-const midway = () => !!gesture || anySel() || !!fibre || welcoming || performance.now() - lastEditAt < EDITING_MS
-  || !!document.querySelector('dialog[open], .tempo.held, #bpm-input:not([hidden]), #menu:not([hidden]), #new-pop:not([hidden]), #zoom-pop:not([hidden]), .parcel-cloth');
 function followMusic() {
   if (!followDue || tableBusy || sliding) return; // on the way in, or still sliding: right after
   followDue = false;
   const to = items.findIndex((it) => it.id === shuttleAt?.id);
-  if (touring && scheduler.playing && to >= 0 && to !== cur && !midway()) slideTo(to, true);
+  if (!touring || !scheduler.playing || to < 0 || to === cur) return;
+  letGo(to);
+  slideTo(to, true);
+}
+/** Finish whatever is going on in the fabric in view before the view leaves it for fabric `to`, so
+ * nothing half done carries over: what is drawn so far stays (one undo step), groups being dragged
+ * go back, and a region is left. (Picks are let go in switchTo.) */
+function letGo(to: number) {
+  if (gesture?.kind === 'draw') window.clearTimeout(gesture.timer);
+  gesture = null;
+  view.hold = null;
+  history.end();
+  stripAnchor = endAnchor = null;
+  view.endAdds = null;
+  fibre = null;
+  zoomU = zoomGoal = 0;
+  const q = $<HTMLDialogElement>('ask');
+  if (q.open && q.classList.contains('here')) q.close('no');
+  closeNew();
+  // The table's tempo is the same in the next fabric, so a hand on the knob can carry on; not where
+  // either has a tempo of its own.
+  if (items[cur].bpm !== null || items[to].bpm !== null) letGoTempo();
 }
 
 function moveShuttle() {
