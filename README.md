@@ -71,7 +71,7 @@ The button at the top right shows where you are and where a press takes you.
   where fabrics lie side by side in playing order, each as wide as it is long in time. Split cells show their fibres. Click a fabric to go in; click
   its number to pick it; drag it by its number or its cloth to move it (on a touchscreen, rest a finger on the cloth
   first). On a computer, ⌘/Shift-click or drag a box over the bare table to pick several, ⌘A for all. The dashed "+"
-  adds a new fabric of four threads and goes straight into it.
+  adds a new fabric of 4+4+4+4 and goes straight into it.
 - **The bin:** the grey can in the table's bottom-right corner. Drop fabrics on it to throw them away; press it to
   look inside and put one back where it was; Empty bin (it asks once more) is the only way anything is gone for good.
   Play runs a shuttle through all of them, round and round, from wherever the shuttle rests (drag it to choose).

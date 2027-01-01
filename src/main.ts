@@ -2137,8 +2137,9 @@ table.addEventListener('pointercancel', endLasso);
 
 /** How wide a second of music is on the table: a thread at the table's tempo is about 22 px,
  * less if the longest fabric would not fit on one line. */
+const tableRoom = () => Math.max(200, table.clientWidth - 36 - 72);
 function pxPerSecond() {
-  const room = Math.max(200, table.clientWidth - 36 - 72);
+  const room = tableRoom();
   const longest = Math.max(...items.map((it) => it.history.current.threads.length * threadSeconds(bpmOf(it))));
   return Math.min(22 / threadSeconds(projectBpm), room / longest);
 }
@@ -2357,10 +2358,10 @@ function renderTable() {
   // The working edge: where new cloth is made.
   const add = document.createElement('div');
   add.className = 'card add';
-  add.style.width = `${Math.max(44, Math.round(4 * threadSeconds(projectBpm) * pps))}px`; // as wide as the fabric it makes: four threads at the table's tempo
+  add.style.width = `${Math.round(Math.min(tableRoom(), 16 * threadSeconds(projectBpm) * pps))}px`; // as wide as the fabric it makes: 16 threads at the table's tempo
   const plus = button('+', addFabric);
   plus.className = 'card-add';
-  plus.title = 'A new fabric at the end: one group of four threads, to grow as you like';
+  plus.title = 'A new fabric at the end: 4+4+4+4, to reshape as you like';
   plus.style.height = `${h}px`;
   add.append(plus);
   cards.append(add);
@@ -3147,7 +3148,7 @@ document.addEventListener('pointerdown', (e) => {
   if (!binPop.hidden && !(e.target as HTMLElement).closest('#bin-wrap')) closeBin();
 });
 
-/** A new fabric starts as one group of four threads, in a colour unlike the end of the one before. */
+/** A new fabric starts as 4+4+4+4, its first colour unlike the end of the one before. */
 function addFabric() {
   if (items.length >= MAX_FABRICS) return;
   items.push(makeItem(newFabric(items.at(-1)?.history.current)));

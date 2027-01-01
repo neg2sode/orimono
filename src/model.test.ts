@@ -283,18 +283,18 @@ describe('zoom: threads into fibres (§8.2, scenario 10)', () => {
 });
 
 describe('a new fabric', () => {
-  it('is one group of four threads', () => {
+  it('is 4+4+4+4 in Clay Peach Honey Ivory', () => {
     const p = newFabric();
-    expect(p.threads.length).toBe(4);
-    expect(runs(p).length).toBe(1);
-    expect(runs(p)[0].colour).toBe(0);
+    expect(shape(p)).toBe('4+4+4+4');
+    expect(runs(p).map((r) => r.colour)).toEqual([0, 1, 2, 3]);
   });
   it('is clearly unlike the last group of the fabric before it', () => {
     expect(runs(newFabric(fresh()))[0].colour).toBe(0); // after Ivory: Clay
     for (let c = 0; c < PALETTE.length; c++) {
       const before = fresh();
       before.groups[runs(before).at(-1)!.group].colour = c;
-      const got = runs(newFabric(before))[0].colour;
+      const all = runs(newFabric(before)).map((r) => r.colour), got = all[0];
+      expect([...all].sort()).toEqual([0, 1, 2, 3]);
       expect(got).not.toBe(c);
       expect(colourDistance(got, c)).toBeGreaterThanOrEqual(0.12);
     }
