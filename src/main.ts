@@ -6,6 +6,7 @@ import './style.css';
 import { BPM_MAX, BPM_MIN, DEFAULT_BPM, DEFAULT_VELOCITY, MAX_THREADS, MAX_ZOOM, PALETTE, ROWS, SCISSORS, threadSeconds, type RowTag } from './constants';
 import { openPicker, restoreAccent, setAccent } from './picker';
 import { Engine } from './audio';
+import { easeRow, fadeIn, fadeOut } from './ease';
 import { audible, levelOf, sameMix, type Mix, type Own, type RowMix } from './levels';
 import { History } from './history';
 import { LABEL_W, cellL, cellR, computeLayout, dropIndex, fitsWidth, hitTest, inNumberLane, touchStripTarget, type Layout, type Target } from './layout';
@@ -422,14 +423,16 @@ function pickTempo() {
 }
 /** The area whose fibres the ratio sets: the region we are inside, or whatever is selected among the threads. */
 const ratioArea = () => (fibre ? (zoomGoal === 1 ? fibre.region : null) : tableOpen ? null : selRect());
+/** What comes, goes and moves along in the toolbar. */
+const TOOLS = ':scope > :not(.panel-end), #fibre-count, #zoom, #length, .which';
 /** The ratio beside the zoom button: – ×n +, for the region we are in, the selection, or the picked tempo. */
 function showRatio() {
   const area = ratioArea(), forTempo = tempoPicked && !fibre && !tableOpen;
   const box = $('fibre-count');
-  box.hidden = !area && !forTempo;
+  const show = !!area || forTempo;
   document.querySelector('.bpm')!.classList.toggle('picked', forTempo);
-  // Where both don't fit, the readout makes room for it (style.css).
-  document.body.classList.toggle('ratio-out', !box.hidden);
+  // Where both don't fit, the readout makes room for it, or gives up a part (style.css).
+  if (box.hidden === show) easeRow($('panel'), TOOLS, () => { box.hidden = !show; document.body.classList.toggle('ratio-out', show); });
   if (box.hidden) { $('zoom-pop').hidden = true; return; }
   if (forTempo) syncRatio();
   const n = forTempo ? ratio.n : regionFactor(area!), max = forTempo ? maxRatio() : MAX_ZOOM;
@@ -442,8 +445,13 @@ function showRatio() {
   $('fib-n').title = forTempo ? 'Threads per tap: click for every choice' : 'Fibres per thread: click for every choice';
 }
 
+/** What the readout was last about: threads, fibres or fabrics. */
+let readoutOf = '';
 function updatePanel() {
   showRatio();
+  const about = fibre && zoomGoal === 1 ? 'fibres' : tableOpen ? 'fabrics' : 'threads';
+  if (readoutOf && readoutOf !== about) for (const el of [$('len'), $('secs'), document.querySelector<HTMLElement>('.bpm small')!]) fadeIn(el);
+  readoutOf = about;
   const p = pattern();
   const shown = tempoReading(), real = exactTempo() / tempoScale();
   $('bpm').textContent = shown.toFixed(shown % 1 || fineTaps ? 1 : 0);
@@ -463,8 +471,10 @@ function updatePanel() {
     $('len').textContent = `${items.length} fabric${items.length === 1 ? '' : 's'}`;
     $('secs').textContent = `${total.toFixed(2)} s`;
   } else {
-    const which = items.length > 1 ? `${cur + 1}/${items.length} · ` : ''; // which fabric this is
-    $('len').textContent = `${which}${p.threads.length} thread${p.threads.length === 1 ? '' : 's'}`;
+    const which = document.createElement('span'); // which fabric this is
+    which.className = 'which';
+    which.textContent = items.length > 1 ? `${cur + 1}/${items.length} · ` : '';
+    $('len').replaceChildren(which, `${p.threads.length} thread${p.threads.length === 1 ? '' : 's'}`);
     $('secs').textContent = `${(p.threads.length * threadSeconds(baseBpm())).toFixed(2)} s`;
   }
   $<HTMLButtonElement>('undo').disabled = tableOpen || !history.canUndo;
@@ -1016,7 +1026,7 @@ function updateLevel() {
   $<HTMLButtonElement>('tool-select').disabled = inside || tableOpen;
   for (const id of ['tool-draw', 'random', 'clear']) $<HTMLButtonElement>(id).disabled = tableOpen;
   // On the table the thread tools make way for the bin.
-  document.body.classList.toggle('at-table', tableOpen);
+  if (document.body.classList.contains('at-table') !== tableOpen) easeRow($('panel'), TOOLS, () => document.body.classList.toggle('at-table', tableOpen));
   $<HTMLButtonElement>('undo').disabled = tableOpen || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = tableOpen || !history.canRedo;
   updateCopyPaste();
@@ -1124,13 +1134,15 @@ $('tool-select').onclick = () => setTool('select');
 // instead, clear of the group bars, when those are what may be pressed next.
 let toastTimer = 0;
 function toast(text: string, ms = 2000, high = false) {
-  let el = document.getElementById('toast');
+  let el = document.querySelector<HTMLElement>('#toast:not(.ghost-out)');
+  const fresh = !el;
   if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.append(el); }
   el.textContent = text;
   el.style.top = high ? `${$('panel').getBoundingClientRect().bottom + 10}px` : '';
   el.style.bottom = high ? 'auto' : '';
+  if (fresh) fadeIn(el, 0, high ? -8 : 8);
   window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el!.remove(), ms);
+  toastTimer = window.setTimeout(() => { fadeOut(el!); el!.remove(); }, ms);
 }
 if (arrivalNote) toast(arrivalNote, 9000);
 
@@ -1711,7 +1723,16 @@ function mixLine(tag: RowTag) {
   return line;
 }
 
+/** The bar beside a selection, as it is for what is picked now; it fades in when it comes and out when it goes. */
 function showActions() {
+  const was = actions.hidden ? '' : actions.dataset.kind;
+  const kind = view.groupSel ? 'groups' : view.stripSel !== null ? 'number' : view.rowSel ? 'rows' : '';
+  if (was && !kind) fadeOut(actions);
+  actions.dataset.kind = kind;
+  drawActions();
+  if (kind && was !== kind && !actions.hidden) fadeIn(actions, 0, 6);
+}
+function drawActions() {
   showRatio();
   actions.replaceChildren();
   actions.classList.remove('mix');
