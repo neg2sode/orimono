@@ -225,6 +225,7 @@ button:focus:not(:focus-visible) { outline: none; }
 /* Row actions: faders. Small: the slider keeps the browser's look, scaled down with zoom.
    The row names match the grid's row tags exactly (30 × 16, 10px). */
 #actions.mix { flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 9px; }
+.mix-own { color: var(--accent); font-size: 11px; line-height: 1.2; }
 .mix-line { display: flex; align-items: center; gap: 7px; }
 .mix-tag {
   width: 30px; height: 16px; line-height: 16px; text-align: center; font-size: 10px; font-weight: 600; color: var(--text);
@@ -241,13 +242,18 @@ button:focus:not(:focus-visible) { outline: none; }
 
 .random-wrap { position: relative; display: flex; }
 /* Clear sweeps its letters down and away, left to right, and they settle back. */
-#clear, #undo, #redo { display: inline-flex; }
-#clear span, #undo span, #redo span { display: inline-block; white-space: pre; }
+#clear, #undo, #redo, #copy, #paste { display: inline-flex; }
+#clear span, #undo span, #redo span, #copy span, #paste span { display: inline-block; white-space: pre; }
 #clear.swept span { animation: clr-sweep 0.42s ease-in-out both; animation-delay: calc(var(--i) * 0.035s); }
 @keyframes clr-sweep { 0% { transform: none; opacity: 1; } 40% { transform: translateY(3px) rotate(4deg); opacity: 0.2; } 100% { transform: none; opacity: 1; } }
 /* Undo steps the word back a little, Redo forward: also for ⌘Z and ⇧⌘Z, which press no button. */
 #undo.nudged span { animation: hist-back 0.32s cubic-bezier(0.3, 1.4, 0.5, 1); }
 #redo.nudged span { animation: hist-on 0.32s cubic-bezier(0.3, 1.4, 0.5, 1); }
+/* Copy lifts its word a little, Paste sets it down. */
+#copy.nudged span { animation: copy-up 0.32s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#paste.nudged span { animation: paste-down 0.32s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes copy-up { 35% { transform: translateY(-3px); } }
+@keyframes paste-down { 35% { transform: translateY(3px); } }
 @keyframes hist-back { 35% { transform: translateX(-3px); } }
 @keyframes hist-on { 35% { transform: translateX(3px); } }
 /* Draw / Select: the highlight passes from one to the other. Each button's own fill grows in from
@@ -258,7 +264,7 @@ button:focus:not(:focus-visible) { outline: none; }
 #tool-draw { background-position: right center; }
 #tool-select { background-position: left center; }
 #tools button.on { background-color: transparent; background-size: 100% 100%; }
-@media (prefers-reduced-motion: reduce) { #clear.swept span, #undo.nudged span, #redo.nudged span { animation: none !important; } #tools button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #clear.swept span, #undo.nudged span, #redo.nudged span, #copy.nudged span, #paste.nudged span { animation: none !important; } #tools button { transition: none; } }
 /* Random tosses its letters like dice: each hops, tilts and lands on its own, lit for a moment in
    your groups' colours. Small on purpose, so the grid filling is what catches the eye. The button
    gives a little as it is pressed. Hovered, the letters wave a little, to say they are ready to go. */
@@ -538,6 +544,7 @@ body.intro #panel > :nth-child(5) { animation-delay: 2.7s; }
 body.intro #panel > :nth-child(6) { animation-delay: 2.8s; }
 body.intro #panel > :nth-child(7) { animation-delay: 2.9s; }
 body.intro #panel > :nth-child(8) { animation-delay: 3s; }
+body.intro #panel > :nth-child(9) { animation-delay: 3.1s; }
 body.intro .panel-end > :nth-child(1) { animation-delay: 3.1s; }
 body.intro .panel-end > :nth-child(2) { animation-delay: 3.2s; }
 body.intro #welcome { animation: backdrop-in 0.7s 4s both; }
@@ -614,7 +621,7 @@ body #welcome-play.nudge { animation: nudge 0.6s; }
 /* On the table a touch can swipe the toolbar down to pull the drawer out, and up to push it back. */
 body.at-table #panel, .drawer-lip { touch-action: none; }
 
-#toast { z-index: 57; max-width: min(440px, calc(100vw - 32px)); color: var(--text); }
+#toast { pointer-events: none; z-index: 57; max-width: min(440px, calc(100vw - 32px)); color: var(--text); }
 
 /* Cards at the bottom with words and buttons: can't save here, a newer Orimono needed. */
 .notice-card { z-index: 58; width: min(420px, calc(100vw - 32px)); color: var(--text); border-radius: 12px; padding: 16px 18px 14px;
@@ -660,7 +667,7 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 /* Narrower than one row (any device, so a phone, a narrowed iPad and a narrowed window all
    match): two rows. Row 1 holds the tools; row 2 the tempo knob (low enough that a drag up has
    room before the top of the screen), the zoom button and the length. */
-@media (max-width: 1239px) {
+@media (max-width: 1279px) {
   /* Every row the same distance apart: the space comes from the items' own margins, so the
      line break below adds none. */
   #panel { row-gap: 0; padding-top: 6px; padding-bottom: 6px; }
@@ -670,12 +677,19 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
   #panel > .tempo { order: 2; }
   #panel > .panel-end { order: 3; }
 }
+/* Only just one row: a little closer together, so a 1280 px laptop keeps it. */
+@media (min-width: 1280px) and (max-width: 1419px) { #panel { column-gap: 12px; } }
+/* Only just one line of tools (an upright iPad): the tools a little closer together. */
+@media (max-width: 839px) {
+  #panel { padding: 6px 14px; column-gap: 9px; }
+  #panel > button, #panel > .seg button, #panel > .random-wrap button { padding: 6px 10px; }
+  #panel .brand { font-size: 16px; padding: 4px 5px; margin: 0 2px 0 -5px; }
+}
 /* Phones: the same layout, a little smaller and closer together. */
 @media (max-width: 719px) {
-  #panel { padding: 6px 14px; column-gap: 9px; }
   #panel button { padding: 6px 10px; }
   #panel #zoom-pop button { padding: 6px 0; } /* the fibre choices keep their own size */
-  #panel .brand { font-size: 16px; padding: 4px 5px; margin: 0 2px 0 -5px; }
+  #panel .brand { padding: 4px 5px; }
   .tempo { gap: 6px; }
   .knob { width: 38px; height: 38px; }
   .bpm { min-width: 74px; gap: 3px; }
@@ -692,7 +706,7 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
 /* While the ratio shows (something picked, or inside a region), it takes the readout's room wherever both don't fit: on
    phones, and where the toolbar is only just one row. It keeps its height, so the toolbar (and
    the grid under the finger) holds still, and + stays under the finger as the view dives in. */
-@media (max-width: 719px), (min-width: 1240px) and (max-width: 1399px) {
+@media (max-width: 719px), (min-width: 1280px) and (max-width: 1419px) {
   .ratio-out .length-wrap { visibility: hidden; width: 0; overflow: hidden; white-space: nowrap; margin-left: -14px; }
 }
 @media (max-width: 719px) { .ratio-out .length-wrap { margin-left: -6px; } }
@@ -705,20 +719,22 @@ body.at-table #panel, .drawer-lip { touch-action: none; }
   #panel .zoom { width: 58px; }
   #panel #fibre-count button { padding: 6px 6px; }
   #fibre-count #fib-n { min-width: 30px; }
-  #panel #undo, #panel #redo, #panel #share { padding-left: 7px; padding-right: 7px; }
+  #panel #copy, #panel #paste, #panel #undo, #panel #redo, #panel #share { padding-left: 7px; padding-right: 7px; }
 }
+@media (max-width: 369px) { #panel #play, #panel #tools button, #panel #random { padding-left: 9px; padding-right: 9px; } }
 /* When the tools need two lines: Orimono stays on the left and each line of tools runs to the
-   right edge at its own widths: Play, Draw / Select, Random; then Undo / Redo, Share, Clear. */
-@media (max-width: 659px) {
+   right edge at its own widths: Play, Draw / Select, Random; then Copy / Paste, Undo / Redo, Share, Clear. */
+@media (max-width: 739px) {
   #panel { justify-content: flex-end; }
   #panel > .brand { margin-right: auto; }
   /* Two line breaks: after Random, and after Clear. */
   #panel::before { content: ''; order: 1; flex-basis: 100%; height: 0; }
-  #panel::after { order: 4; }
-  #panel > #undo-redo, #panel > #share { order: 2; }
-  #panel > #clear { order: 3; }
-  #panel > .tempo { order: 5; margin-right: auto; }
-  #panel > .panel-end { order: 6; }
+  #panel::after { order: 5; }
+  #panel > #copy-paste { order: 2; }
+  #panel > #undo-redo, #panel > #share { order: 3; }
+  #panel > #clear { order: 4; }
+  #panel > .tempo { order: 6; margin-right: auto; }
+  #panel > .panel-end { order: 7; }
 }
 
 /* Phones on their side are too short for every row, the number strip and the toolbar (it would

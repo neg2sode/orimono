@@ -357,6 +357,55 @@ export function pasteClip(p: Pattern, clip: Clip, atThread: number, atRow: numbe
   return q;
 }
 
+/** Whether anything in the area can be moved: a note, or a zoomed cell. */
+export const hasBeats = (p: Pattern, r: Rect) => copyRect(p, r).some((row) => row.some(Boolean));
+
+/** Move the beats in an area by dt threads and dr rows; zoomed cells go whole. They land among what is there:
+ * an empty cell moved over a note leaves the note, and a plain note on a zoomed cell sits on its first fibre. */
+export function moveBeats(p: Pattern, r: Rect, dt: number, dr: number): Pattern {
+  if ((!dt && !dr) || r.t0 + dt < 0 || r.t1 + dt >= p.threads.length || r.r0 + dr < 0 || r.r1 + dr >= ROWS.length) return p;
+  const moved = copyRect(p, r), q = clone(p);
+  for (let ti = r.t0; ti <= r.t1; ti++) for (let ri = r.r0; ri <= r.r1; ri++) delete q.threads[ti].lanes[ROWS[ri]];
+  moved.forEach((row, i) => row.forEach((lane, k) => {
+    if (!lane) return;
+    const lanes = q.threads[r.t0 + k + dt].lanes, tag = ROWS[r.r0 + i + dr], there = lanes[tag];
+    if (there && there.zoom > 1 && lane.zoom === 1) { there.slots[0] = lane.slots[0]; return; }
+    if (there && there.zoom === 1 && lane.zoom > 1) lane.slots[0] ??= there.slots[0];
+    lanes[tag] = lane;
+  }));
+  return q;
+}
+
+/** Copied groups, in order: each one's colour and what is on its threads. */
+export type GroupClip = { colour: number; lanes: Thread['lanes'][] }[];
+
+export function copyGroups(p: Pattern, a: number, b: number): GroupClip {
+  return runs(p).slice(a, b + 1).map((r) => ({ colour: r.colour, lanes: p.threads.slice(r.start, r.end).map((t) => clone(t.lanes)) }));
+}
+
+/** Put copied groups in place of runs a..b (length, colours and all), or with no runs given, at the front.
+ * They keep their colours, even beside a group of the same one: a repeated part is the same part. */
+export function pasteGroups(p: Pattern, clip: GroupClip, at?: [number, number]): Pattern {
+  const size = clip.reduce((n, g) => n + g.lanes.length, 0), rs = runs(p);
+  if (!size || (at && (at[0] < 0 || at[1] >= rs.length || at[0] > at[1]))) return p;
+  const [s, e] = at ? runSpan(p, ...at) : [0, 0];
+  const grown = p.threads.length - (e - s) + size;
+  if (grown > MAX_THREADS && grown > p.threads.length) return p;
+  // The very same groups are already there.
+  if (at && JSON.stringify(copyGroups(p, ...at)) === JSON.stringify(clip)) return p;
+  const q = clone(p), made: Thread[] = [];
+  for (const g of clip) {
+    const id = q.nextId++;
+    q.groups[id] = { id, colour: g.colour };
+    // Threads that are replaced hand on their ids, so music playing over them goes on from the same place.
+    for (const lanes of g.lanes) made.push({ id: q.threads[s + made.length] && s + made.length < e ? q.threads[s + made.length].id : q.nextId++, group: id, lanes: clone(lanes) });
+  }
+  q.threads.splice(s, e - s, ...made);
+  const used = new Set(clip.map((g) => g.colour));
+  q.shelf.resting = q.shelf.resting.filter((r) => !used.has(r.colour));
+  return tidy(p, q);
+}
+
 // ---------------------------------------------------------------- cells (number lane, §7)
 
 const emptyThread = (p: Pattern, group: number): Thread => ({ id: p.nextId++, group, lanes: {} });

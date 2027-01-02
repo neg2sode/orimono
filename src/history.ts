@@ -8,11 +8,16 @@ export class History {
   private future: Pattern[] = [];
   private gestureStart: Pattern | null = null;
 
+  // What else changed along with a step (a pasted fabric brings its own tempo and levels), by the pattern
+  // the step led to. Called on undo and on redo, it swaps what is there now for what was there before.
+  private swaps = new WeakMap<Pattern, () => void>();
+
   constructor(public current: Pattern, private onChange: (p: Pattern) => void) {}
 
   /** A complete, one-step edit. Unchanged patterns aren't recorded. */
-  apply(next: Pattern) {
+  apply(next: Pattern, swap?: () => void) {
     if (next === this.current) return;
+    if (swap) this.swaps.set(next, swap);
     if (this.gestureStart) {
       this.current = next;
     } else {
@@ -26,6 +31,8 @@ export class History {
   /** Change the latest step itself (no new undo step): several edits that undo as one. */
   amend(next: Pattern) {
     if (next === this.current) return;
+    const swap = this.swaps.get(this.current);
+    if (swap) this.swaps.set(next, swap);
     this.current = next;
     this.future = [];
     this.onChange(next);
@@ -48,8 +55,10 @@ export class History {
     this.end();
     const prev = this.past.pop();
     if (!prev) return;
-    this.future.push(this.current);
+    const left = this.current;
+    this.future.push(left);
     this.current = prev;
+    this.swaps.get(left)?.();
     this.onChange(prev);
   }
 
@@ -59,6 +68,7 @@ export class History {
     if (!next) return;
     this.past.push(this.current);
     this.current = next;
+    this.swaps.get(next)?.();
     this.onChange(next);
   }
 

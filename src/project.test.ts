@@ -12,10 +12,12 @@ const busy = (): Pattern => {
 const sample = (): Project => ({
   fabrics: [busy(), { ...single(), bpm: 140 }, fresh()],
   own: [false, true, false],
+  mixes: [null, { BD: { db: 3.5, mute: false, solo: false } }, null],
+  before: [{ bpm: 88, mix: { SD: { db: 1, mute: false, solo: false } } }, null, null],
   cur: 1,
   bpm: 96,
   seen: true,
-  shelf: { fabrics: [{ pattern: busy(), bpm: null }, { pattern: fresh(), bpm: 50 }], sounds: [] },
+  shelf: { fabrics: [{ pattern: busy(), bpm: null }, { pattern: fresh(), bpm: 50, mix: { SD: { db: -2, mute: false, solo: true } } }], sounds: [] },
   mix: { BD: { db: -6, mute: false, solo: false }, CH: { db: 0, mute: true, solo: false } },
 });
 const opened = (text: string) => {
@@ -49,8 +51,22 @@ describe('a project file', () => {
     const g = long.threads[0].group;
     long.threads = Array.from({ length: 120 }, (_, i) => ({ id: 1000 + i, group: g, lanes: {} }));
     long.threads[0].lanes.BD = { zoom: 12, slots: Array.from({ length: 12 }, (_, k) => (k % 5 ? null : { v: 0.8 })) };
-    const p = { ...sample(), fabrics: [long], own: [false], cur: 0 };
+    const p = { ...sample(), fabrics: [long], own: [false], mixes: [null], before: [null], cur: 0 };
     expect(opened(projectFile(p)).fabrics[0].threads.length).toBe(120);
+  });
+
+  it('still opens without levels for each fabric (before Jan 2027)', () => {
+    const f = JSON.parse(projectFile(sample()));
+    delete f.mixes; delete f.before; delete f.shelf.fabrics[1].mix;
+    const got = opened(JSON.stringify(f));
+    expect(got.mixes).toEqual([null, null, null]);
+    expect(got.shelf.fabrics[1].mix).toBeUndefined();
+  });
+
+  it('is refused if a fabric\'s levels are broken', () => {
+    const f = JSON.parse(projectFile(sample()));
+    f.mixes[1] = { BD: { db: 'loud' } };
+    expect(readFile(JSON.stringify(f))).toBeNull();
   });
 
   describe('is refused, whole, when', () => {

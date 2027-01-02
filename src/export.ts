@@ -5,19 +5,19 @@
 import { ROWS, threadSeconds, type RowTag } from './constants';
 import type { Pattern } from './model';
 
-/** One fabric of what is exported, at the tempo it plays at. */
-export interface Part { pattern: Pattern; bpm: number }
+/** One fabric of what is exported, at the tempo it plays at (and its id, for levels of its own). */
+export interface Part { pattern: Pattern; bpm: number; fabric?: number }
 
 /** Every hit, in seconds from the start, and the whole length. */
-export function hitsOf(parts: Part[]): { hits: { row: RowTag; v: number; time: number }[]; seconds: number } {
-  const hits: { row: RowTag; v: number; time: number }[] = [];
+export function hitsOf(parts: Part[]): { hits: { row: RowTag; v: number; time: number; fabric?: number }[]; seconds: number } {
+  const hits: { row: RowTag; v: number; time: number; fabric?: number }[] = [];
   let start = 0;
-  for (const { pattern, bpm } of parts) {
+  for (const { pattern, bpm, fabric } of parts) {
     const sec = threadSeconds(bpm);
     pattern.threads.forEach((t, i) => {
       for (const row of ROWS) {
         const lane = t.lanes[row];
-        lane?.slots.forEach((h, k) => { if (h) hits.push({ row, v: h.v, time: start + (i + k / lane.zoom) * sec }); });
+        lane?.slots.forEach((h, k) => { if (h) hits.push({ row, v: h.v, time: start + (i + k / lane.zoom) * sec, ...(fabric === undefined ? {} : { fabric }) }); });
       }
     });
     start += pattern.threads.length * sec;

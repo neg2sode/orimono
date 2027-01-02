@@ -3,6 +3,7 @@
 // chokes its own previous sound. A closed or pedal hat also chokes the open hat.
 // Fast hits: the snare rolls (ROLL_*), and on other rows more players join in (PLAYERS).
 
+import { audible, levelOf, type Mix } from './levels';
 import { firstVisit, pipedFetch } from './firstvisit';
 import type { RowTag } from './constants';
 
@@ -23,8 +24,6 @@ interface Voice {
   player: number; damp: { from: number; tau: number } | null;
 }
 
-/** A row's fader: level in dB (0 = the kit's own level), mute and solo. */
-export interface RowMix { db: number; mute: boolean; solo: boolean }
 
 /** The browser downloaded a sound but can't decode it, in any format Orimono has. */
 export class CantPlayError extends Error {
@@ -103,8 +102,11 @@ export class Engine {
   private last = new Map<RowTag, Voice>();
   /** Every booked or sounding voice, so Stop can silence hits that haven't started yet. */
   private live = new Set<Voice>();
-  private buses = new Map<RowTag, GainNode>();
-  private mixState: Partial<Record<RowTag, RowMix>> = {};
+  /** One volume per row for the table's levels (0), and one per row for each fabric with its own (its id),
+   *  so a sound still ringing keeps the level it was played at when the next fabric begins. */
+  private buses = new Map<number, Map<RowTag, GainNode>>();
+  /** A fabric's own levels, or null if it has none (it follows the table's). For 0: the table's. */
+  levels: (fabric: number) => Mix | null = () => null;
   /** How many times the output has been replaced (shown by orimonoSound()). */
   renewals = 0;
 
@@ -112,7 +114,7 @@ export class Engine {
     if (offline) {
       this._ctx = offline.ctx;
       this.rows = offline.from.rows;
-      this.mixState = offline.from.mixState;
+      this.levels = offline.from.levels;
       this.graph();
       return;
     }
@@ -152,14 +154,21 @@ export class Engine {
     this.master.gain.value = 0.9;
     this.master.connect(limiter).connect(this.ctx.destination);
     this.buses.clear();
-    for (const tag of this.rows.keys()) this.addBus(tag);
-    this.applyMix();
   }
 
-  private addBus(tag: RowTag) {
-    const bus = this.ctx.createGain();
-    bus.connect(this.master);
-    this.buses.set(tag, bus);
+  /** The volume row `tag` of a fabric goes through (made when first needed). */
+  private bus(tag: RowTag, fabric: number) {
+    const own = this.levels(fabric) ? fabric : 0;
+    let rows = this.buses.get(own);
+    if (!rows) this.buses.set(own, (rows = new Map()));
+    let bus = rows.get(tag);
+    if (!bus) {
+      bus = this.ctx.createGain();
+      bus.gain.value = this.gainOf(tag, own);
+      bus.connect(this.master);
+      rows.set(tag, bus);
+    }
+    return bus;
   }
 
   /** Throw the sound output away and make a fresh one, keeping the loaded sounds. Only while
@@ -193,7 +202,7 @@ export class Engine {
    * before 0 as well, so the loop's first moments carry the previous time round's ringing tails,
    * and books the next time round's start, so sounds that swell before their beat are in too.
    */
-  async render(hits: { row: RowTag; v: number; time: number }[], seconds: number): Promise<AudioBuffer> {
+  async render(hits: { row: RowTag; v: number; time: number; fabric?: number }[], seconds: number): Promise<AudioBuffer> {
     const pre = Math.ceil(this.longestRing * 10) / 10;
     const rate = this.ctx.sampleRate;
     const ctx = new OfflineAudioContext(2, Math.ceil((pre + seconds) * rate), rate);
@@ -210,7 +219,7 @@ export class Engine {
     // the graph from the start and the render slows down sharply as notes are added.
     const STEP = 1, total = pre + seconds;
     let next = 0;
-    const bookUntil = (t: number) => { while (next < booked.length && booked[next].time - 0.15 < t) { const h = booked[next++]; e.play(h.row, h.v, h.time); } };
+    const bookUntil = (t: number) => { while (next < booked.length && booked[next].time - 0.15 < t) { const h = booked[next++]; e.play(h.row, h.v, h.time, false, 1, h.fabric); } };
     bookUntil(STEP);
     for (let t = STEP; t < total; t += STEP) {
       const at = t;
@@ -423,8 +432,6 @@ export class Engine {
     const joinRow = async (def: RowDef) => {
       const firsts = await Promise.all(def.layers.map((l) => decode(l.takes[0], weigh(def))));
       this.rows.set(def.tag, { def, layers: def.layers.map((l, i) => ({ loudDb: l.loudDb, takes: [firsts[i]] })), lastTake: null });
-      this.addBus(def.tag);
-      this.applyMix();
     };
     const fillRow = (def: RowDef) => Promise.all(def.layers.flatMap((l, i) => l.takes.slice(1).map(async (t) => {
       const take = await decode(t, weigh(def));
@@ -493,7 +500,7 @@ export class Engine {
    * so it never cancels a hit the scheduler has already booked.
    * rate: played faster (higher) or slower (lower); the guide's cloud pitches its word sounds.
    */
-  play(tag: RowTag, v: number, when = this.ctx.currentTime, preview = false, rate = 1) {
+  play(tag: RowTag, v: number, when = this.ctx.currentTime, preview = false, rate = 1, fabric = 0) {
     const row = this.rows.get(tag);
     if (!row) return;
 
@@ -564,7 +571,7 @@ export class Engine {
       if (take.buffer.numberOfChannels === 1) gain.gain.setValueAtTime((level = base * Math.SQRT2), startAt);
       out = gain.connect(place);
     }
-    out.connect(this.buses.get(tag) ?? this.master);
+    out.connect(this.bus(tag, fabric));
 
     if (preview) {
       src.start(startAt, offset);
@@ -583,7 +590,7 @@ export class Engine {
     const under = players > 1 ? crowd!.ring * gap : RING_ON[tag] ?? 0;
     const fade = Math.max(CHOKE_FADE, take.lead, roll ? ROLL_BUZZ * gap * roll : 0, under);
     this.choke(tag, Math.max(startAt, beat), when, fade, players > 1 ? player : undefined);
-    if (this.audible(tag)) for (const other of row.def.chokes) this.choke(other, startAt, when);
+    if (audible(this.mixOf(fabric), tag)) for (const other of row.def.chokes) this.choke(other, startAt, when);
     src.start(startAt, offset);
     const [starts, full] = DAMP[tag] ?? [0, 0];
     const damping = gap < starts ? Math.min(1, (starts - gap) / (starts - full)) : 0;
@@ -658,26 +665,17 @@ export class Engine {
     }
   }
 
-  /** Set the faders (all rows at once); takes effect immediately, also on ringing sounds. */
-  setMix(mix: Partial<Record<RowTag, RowMix>>) {
-    this.mixState = mix;
-    this.applyMix();
+  private mixOf(fabric: number): Mix { return this.levels(fabric) ?? this.levels(0) ?? {}; }
+  private gainOf(tag: RowTag, fabric: number) {
+    const mix = this.mixOf(fabric);
+    return audible(mix, tag) ? dbToGain(levelOf(mix, tag).db) : 0;
   }
 
-  /** Whether a row can be heard: not muted, and not left out by another row's solo. */
-  private audible(tag: RowTag) {
-    const m = this.mixState[tag];
-    return !m?.mute && (!Object.values(this.mixState).some((x) => x?.solo) || !!m?.solo);
-  }
-
-  private applyMix() {
-    const anySolo = Object.values(this.mixState).some((m) => m?.solo);
+  /** The faders, or which fabrics have their own, have changed: takes effect at once, also on ringing
+   *  sounds. (A fabric just tied again glides to the table's levels.) */
+  applyLevels() {
     const now = this.ctx.currentTime;
-    for (const [tag, bus] of this.buses) {
-      const m = this.mixState[tag];
-      const on = !(m?.mute) && (!anySolo || !!m?.solo);
-      bus.gain.setTargetAtTime(on ? dbToGain(m?.db ?? 0) : 0, now, 0.015);
-    }
+    for (const [fabric, rows] of this.buses) for (const [tag, bus] of rows) bus.gain.setTargetAtTime(this.gainOf(tag, fabric), now, 0.015);
   }
 
   /** Stop everything right now (Stop button). */

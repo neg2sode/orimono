@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from './constants';
 import {
-  clearRect, copyRect, deleteCell, deleteGroups, duplicateGroups, fresh, getHit, insertAfter, insertBack, insertFront, setBpm,
-  isBoundary, merge, mergeGroups, newFabric, moveGroups, pasteClip, recolour, runs, setHit, split, type Pattern,
+  clearRect, copyGroups, copyRect, deleteCell, deleteGroups, duplicateGroups, fresh, getHit, hasBeats, insertAfter, insertBack, insertFront, setBpm,
+  isBoundary, merge, mergeGroups, moveBeats, newFabric, moveGroups, pasteClip, pasteGroups, recolour, runs, setHit, split, type Pattern,
   clearRect as clearCells, notesBetween, regionAt, splitPlain, zoomOf, zoomPlan, zoomRect,
 } from './model';
 import { colourDistance } from './colour';
@@ -142,6 +142,46 @@ describe('colour reuse once every colour is in use (scenario 5b)', () => {
 });
 
 describe('matrix selection', () => {
+  it('pastes groups over groups, length and colour too, and keeps the neighbours', () => {
+    let p = setHit(insertAfter(fresh(), 0), 1, 'BD', { v: 1 }); // 5+4+4+4
+    const clip = copyGroups(p, 0, 0), ids = p.threads.map((t) => t.id);
+    const q = pasteGroups(p, clip, [2, 2]);
+    expect(runs(q).map((r) => [r.end - r.start, r.colour])).toEqual([[5, 0], [4, 1], [5, 0], [4, 3]]);
+    expect(getHit(q, 10, 'BD')).toEqual({ v: 1 });
+    expect(q.threads.slice(9, 13).map((t) => t.id)).toEqual(ids.slice(9, 13)); // music playing there goes on
+    expect(new Set(q.threads.map((t) => t.id)).size).toBe(18);
+    expect(pasteGroups(q, clip, [2, 2])).toBe(q); // already there
+    p = pasteGroups(p, copyGroups(p, 1, 2), [3, 3]); // two over one
+    expect(runs(p).map((r) => r.colour)).toEqual([0, 1, 2, 1, 2]);
+  });
+
+  it('adds groups at the front, beside one of the same colour too', () => {
+    const p = fresh(), q = pasteGroups(p, copyGroups(p, 0, 0));
+    expect(runs(q).map((r) => [r.end - r.start, r.colour])).toEqual([[4, 0], [4, 0], [4, 1], [4, 2], [4, 3]]);
+    expect(q.threads.slice(4).map((t) => t.id)).toEqual(p.threads.map((t) => t.id));
+    let long = p;
+    while (long.threads.length < 97) long = insertAfter(long, 0);
+    expect(pasteGroups(long, copyGroups(p, 0, 0))).toBe(long); // past 99
+  });
+
+  it('moves beats among the others, zoomed cells whole, and stops at the edges', () => {
+    let p = setHit(setHit(fresh(), 0, 'SD', { v: 1, mine: true }), 5, 'SD', { v: 0.5 });
+    p = setHit(zoomRect(p, { t0: 1, t1: 1, r0: 15, r1: 15 }, 3), 1, 'SD', { v: 0.7 }, 2);
+    const r = { t0: 0, t1: 2, r0: 15, r1: 15 };
+    expect(hasBeats(p, r)).toBe(true);
+    expect(hasBeats(p, { ...r, r0: 0, r1: 3 })).toBe(false);
+    const q = moveBeats(p, r, 3, 0); // 0, 1, 2 → 3, 4, 5: the empty third cell leaves the note on 5
+    expect(q.threads.map((t) => t.lanes.SD?.zoom ?? 0).join('')).toBe('0001310000000000');
+    expect(getHit(q, 3, 'SD')).toEqual({ v: 1, mine: true });
+    expect(getHit(q, 4, 'SD', 2)).toEqual({ v: 0.7 });
+    expect(getHit(q, 5, 'SD')).toEqual({ v: 0.5 });
+    expect(getHit(moveBeats(p, r, 1, 0), 2, 'SD', 2)).toEqual({ v: 0.7 }); // over its own old place
+    expect(getHit(moveBeats(p, { ...r, t1: 0 }, 1, 0), 1, 'SD', 0)).toEqual({ v: 1, mine: true }); // onto a region: its first fibre
+    expect(getHit(moveBeats(p, r, 0, 1), 0, 'BD')).toEqual({ v: 1, mine: true });
+    expect(moveBeats(p, r, -1, 0)).toBe(p);
+    expect(moveBeats(p, r, 0, 2)).toBe(p);
+  });
+
   it('copies, clears and pastes a block', () => {
     let p = setHit(fresh(), 0, 'BD', { v: 1 });
     p = setHit(p, 1, 'SD', { v: 0.5 });

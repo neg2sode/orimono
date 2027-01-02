@@ -140,7 +140,7 @@ export class Scheduler {
         });
       }
       for (const m of [...moments.values()].sort((a, b) => a.time - b.time)) {
-        for (const h of m.hits) this.engine.play(h.row, h.v, m.time);
+        for (const h of m.hits) this.engine.play(h.row, h.v, m.time, false, 1, m.fabric);
         this.queue.push(m);
       }
       this.booked = upTo;

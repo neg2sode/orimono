@@ -25,10 +25,17 @@ Other commands:
 - **Group bars in Draw:** click a group's coloured bar to nudge it to a nearby colour (each click, the next nearest).
 - **Select (S, or hold Shift):** drag a rectangle in the grid (Clear, Copy, Paste, Random),
   or click/drag the coloured bars under the numbers to pick groups (Merge, Duplicate, Delete, drag to move).
+- **Moving beats:** with Select, drag from inside the box you picked; its beats go along, to other threads or other
+  instruments. Drag from outside it to pick afresh. Pasted beats are picked where they land, ready to drag.
+- **Copy / Paste (⌘C / ⌘V):** copies the selection, or the whole fabric if nothing is selected. A copied selection
+  lands at the top left of the next one. Copied groups take the place of the picked groups, length and colour too, or with nothing
+  selected are added at the front. Copied rows bring their levels when pasted onto picked rows: undo once to keep just the levels; a copied fabric takes the place of the one you're on (groups, colours and
+  notes, and its own tempo and levels if its bow is cut). Both work from one fabric to another.
 - **Number strip:** hover a number for "+" (add an empty cell after it, top half) and "–" (delete it, bottom half).
   Hover between two numbers: ✂ splits a group there, ⋈ merges two groups. The "+" at either end adds a new group;
   press it again in the same place to add cells to that group.
-- **Row names:** with Select, click a row's name for its level fader, mute and solo.
+- **Row names:** with Select, click a row's name for its level fader, mute and solo. Levels follow the same string as the
+  tempo: tied fabrics share the table's, and one whose bow is cut has its own.
 - **Random:** fills your groups (or the selection) with a beat in one of twelve styles, a different one each press
   (Shift-click: the same style again). Notes you drew yourself stay.
 - **Tempo knob:** drag up or right for faster, down or left for slower (Shift for fine), or scroll.
@@ -44,8 +51,9 @@ Other commands:
 - **Export WAV / Export MIDI** (same menu): what Play plays, one time round: the open fabric, or on the table every
   fabric in order. The WAV is recorded with the same sounds and levels you hear, as a seamless loop; the MIDI holds
   the notes on drum channel 10 (General MIDI drums), strengths as velocities, with each fabric's tempo.
-- **Share:** opens the share sheet where the browser has one (or else copies) with a link that holds the open fabric (its beat and tempo; not sounds or row levels). Opening a link
-  adds that fabric at the end of the table. Nothing is sent to a server: the beat is in the address itself.
+- **Share:** opens the share sheet where the browser has one (or else copies) with a link that holds the open fabric (its beat, tempo and row levels; not the sounds). Opening a link
+  adds that fabric at the end of the table, its bow cut if its tempo or levels differ from the table's, so it sounds as it did
+  where it was made; tie the bow to make it part of your table. Nothing is sent to a server: the beat is in the address itself.
 - The first launch shows a short welcome; `orimonoWelcome()` in the browser console shows it again.
 - After Play, someone behind a speech cloud shows how to draw once: the view pushes in on a corner and they add a few notes on the beat (only adding, on a friend's beat). `orimonoGuide()` shows it again.
 - The interface is neutral grey so that the threads' colours stand out; `orimonoAccent()` in the console opens a

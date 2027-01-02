@@ -1,9 +1,13 @@
 // A link for a fabric: the whole beat packed into the part of a web address after the "#"
 // (which is never sent to a server). It carries one fabric's threads, groups, colours, notes,
-// fibres and tempo. It does not carry sounds or row levels.
+// fibres, tempo and row levels. It does not carry sounds.
 //
 // The beat is written bit by bit, then spelled in link-safe letters (6 bits each). The first
 // letter is a version mark, so old links keep opening when the format changes.
+//
+// Version 2 (Jan 2027) is version 1 with the row levels at the end:
+//   for each row:     1 bit: touched? If so: level 9 bits ((dB + 24) × 10), mute 1 bit, solo 1 bit
+// Version 1 still opens; it says nothing of levels, so such a fabric takes the table's.
 //
 // Version 1, in order:
 //   tempo            12 bits   (BPM × 10) − 100
@@ -20,9 +24,10 @@
 //     1 bit: drawn by the user (Random leaves those alone)
 
 import { BPM_MAX, BPM_MIN, MAX_LINK_THREADS, PALETTE } from './constants';
+import { DB_MAX, DB_MIN, levelOf, type Mix } from './levels';
 import type { Hit, Lane, Pattern } from './model';
 
-const VERSION = '1';
+const VERSION = '2';
 const ROWS_V1 = ['CR', 'RD', 'OH', 'CH', 'PH', 'SH', 'TB', 'CB', 'CL', 'CP', 'BG', 'CG', 'DB', 'HT', 'FT', 'SD', 'BD'] as const;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const V_MIN = 0.05, STEPS = 15; // strength: 16 steps from 0.05 to 1
@@ -62,8 +67,8 @@ class Reader {
 
 const laneOf = (p: Pattern, ti: number, row: string): Lane | undefined => (p.threads[ti].lanes as Record<string, Lane | undefined>)[row];
 
-/** The fabric as link text (what goes after the "#"). The tempo is the one it plays at. */
-export function packFabric(p: Pattern, bpm: number): string {
+/** The fabric as link text (what goes after the "#"). The tempo and levels are the ones it plays at. */
+export function packFabric(p: Pattern, bpm: number, mix: Mix = {}): string {
   const w = new Writer(), n = p.threads.length;
   w.put(Math.round(Math.max(BPM_MIN, Math.min(BPM_MAX, bpm)) * 10) - 100, 12);
   w.put(n - 1, 7);
@@ -98,13 +103,19 @@ export function packFabric(p: Pattern, bpm: number): string {
       w.put(h.mine ? 1 : 0, 1);
     }
   });
+  for (const row of ROWS_V1) {
+    const { db, mute, solo } = levelOf(mix, row), level = Math.round((Math.max(DB_MIN, Math.min(DB_MAX, db)) - DB_MIN) * 10);
+    const touched = level !== -DB_MIN * 10 || mute || solo;
+    w.put(touched ? 1 : 0, 1);
+    if (touched) { w.put(level, 9); w.put(mute ? 1 : 0, 1); w.put(solo ? 1 : 0, 1); }
+  }
   return VERSION + w.text();
 }
 
-/** The fabric and tempo a link holds; 'newer' if it was made by a later Orimono; null if it is not a link at all. */
-export function unpackFabric(text: string): { pattern: Pattern; bpm: number } | 'newer' | null {
+/** The fabric, tempo and levels (null: an older link, which has none) a link holds; 'newer' if it was made by a later Orimono; null if it is not a link at all. */
+export function unpackFabric(text: string): { pattern: Pattern; bpm: number; mix: Mix | null } | 'newer' | null {
   if (!text) return null;
-  if (text[0] !== VERSION) return /^[2-9A-Za-z]/.test(text) && text.length > 8 ? 'newer' : null;
+  if (text[0] !== VERSION && text[0] !== '1') return /^[3-9A-Za-z]/.test(text) && text.length > 8 ? 'newer' : null;
   try {
     const r = new Reader(text.slice(1));
     const bpm = (r.get(12) + 100) / 10;
@@ -147,7 +158,15 @@ export function unpackFabric(text: string): { pattern: Pattern; bpm: number } | 
         if (r.get(1) === 1) h.mine = true;
       }
     });
-    return { pattern: p, bpm };
+    if (text[0] === '1') return { pattern: p, bpm, mix: null };
+    const mix: Mix = {};
+    for (const row of ROWS_V1) {
+      if (r.get(1) !== 1) continue;
+      const level = r.get(9);
+      if (level > (DB_MAX - DB_MIN) * 10) return null;
+      mix[row] = { db: (level + DB_MIN * 10) / 10, mute: r.get(1) === 1, solo: r.get(1) === 1 };
+    }
+    return { pattern: p, bpm, mix };
   } catch {
     return null;
   }

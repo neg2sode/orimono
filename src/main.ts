@@ -3,19 +3,20 @@ import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/600.css';
 import './style.css';
 
-import { BPM_MAX, BPM_MIN, DEFAULT_VELOCITY, MAX_ZOOM, PALETTE, ROWS, SCISSORS, threadSeconds, type RowTag } from './constants';
+import { BPM_MAX, BPM_MIN, DEFAULT_BPM, DEFAULT_VELOCITY, MAX_THREADS, MAX_ZOOM, PALETTE, ROWS, SCISSORS, threadSeconds, type RowTag } from './constants';
 import { openPicker, restoreAccent, setAccent } from './picker';
-import { Engine, type RowMix } from './audio';
+import { Engine } from './audio';
+import { audible, levelOf, sameMix, type Mix, type Own, type RowMix } from './levels';
 import { History } from './history';
 import { LABEL_W, cellL, cellR, computeLayout, dropIndex, fitsWidth, hitTest, inNumberLane, touchStripTarget, type Layout, type Target } from './layout';
 import {
-  clearRect, copyRect, deleteCell, deleteGroups, duplicateGroups, fresh, getHit, insertAfter, insertFront,
-  isBoundary, merge, newFabric, mergeGroups, moveGroups, notesBetween, parse, pasteClip, recolour, regionAt, runs, setHit, split, splitPlain, zoomOf, zoomPlan, zoomRect,
-  type Clip, type Pattern, type Rect,
+  clearRect, copyGroups, copyRect, deleteCell, deleteGroups, duplicateGroups, fresh, getHit, hasBeats, insertAfter, insertFront,
+  isBoundary, merge, newFabric, mergeGroups, moveBeats, moveGroups, notesBetween, parse, pasteClip, pasteGroups, recolour, regionAt, runs, setHit, split, splitPlain, zoomOf, zoomPlan, zoomRect,
+  type Clip, type GroupClip, type Pattern, type Rect,
 } from './model';
 import { packFabric, unpackFabric } from './link';
 import { hitsOf, midi, wav, type Part } from './export';
-import { MAX_FABRICS, FILE_EXT, fileName, projectData, projectFile, readFile, readProject, type Project, type Stored } from './project';
+import { MAX_FABRICS, FILE_EXT, fileName, projectData, projectFile, readFile, readProject, soundMix, soundOwn, type Project, type Stored } from './project';
 import { STYLES, randomFillStyled, sketch } from './random';
 import { Renderer, type ViewState } from './render';
 import { burst } from './confetti';
@@ -42,9 +43,11 @@ const actions = $<HTMLDivElement>('actions');
 // screen. Fabrics follow each other in order (a "paragraph"); one of them is open at a time.
 // Each fabric keeps its own undo history. The tempo belongs to the paragraph.
 const PROJECT_KEY = 'orimono.project.v1';
-/** bpm: the fabric's own tempo once its tie to the table's tempo thread is cut; null while tied. */
-interface Item { id: number; history: History; bpm: number | null }
-// The shelf (the drawer): copies of fabrics kept for later (each with its own tempo, if its tie was cut), and room
+/** bpm and mix: the fabric's own tempo and row levels once its tie to the table's thread is cut; both null
+ * while tied (it then plays at the table's). Changed together, by setString.
+ * before: what it had of its own before it was tied, kept for as long as it is tied: cutting it brings that back. */
+interface Item { id: number; history: History; bpm: number | null; mix: Mix | null; before?: Own }
+// The shelf (the drawer): copies of fabrics kept for later (each with its own tempo and levels, if its tie was cut), and room
 // for sound resources in a later phase.
 let shelf: { fabrics: Stored[]; sounds: unknown[] } = { fabrics: [], sounds: [] };
 
@@ -66,6 +69,8 @@ function currentProject(): Project {
   return {
     fabrics: items.map((it) => ({ ...it.history.current, bpm: it.bpm ?? projectBpm })),
     own: items.map((it) => it.bpm !== null),
+    mixes: items.map((it) => it.mix),
+    before: items.map((it) => it.before ?? null),
     cur, bpm: projectBpm, seen, shelf, mix,
   };
 }
@@ -86,9 +91,16 @@ window.addEventListener('pagehide', () => { if (items.length) saveNow(); }); // 
 if (!/Firefox\//.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => {});
 let nextItemId = 1;
 let lastEditAt = performance.now(); // the last change to any fabric's notes or threads (for the fabric hint)
-const makeItem = (p: Pattern, bpm: number | null = null): Item => ({ id: nextItemId++, bpm, history: new History(p, () => { save(); updatePanel(); lastEditAt = performance.now(); }) });
+/** A new fabric: tied, or (given a tempo) with that tempo and those levels of its own. */
+const makeItem = (p: Pattern, bpm: number | null = null, its?: Mix | null): Item => ({ id: nextItemId++, bpm, mix: bpm === null ? null : its ?? mix, history: new History(p, () => { save(); updatePanel(); lastEditAt = performance.now(); }) });
 const bpmOf = (it: Item | undefined) => it?.bpm ?? projectBpm;
-let savedMix: Partial<Record<RowTag, RowMix>> | null = null;
+/** The levels a fabric sounds at: its own, or the table's. */
+const mixOf = (it: Item | undefined) => it?.mix ?? mix;
+const ownOf = (it: Item): Own | null => (it.bpm === null ? null : { bpm: it.bpm, mix: mixOf(it) });
+// Row faders. The table's levels are saved with the project, and are not in undo.
+const MIX_KEY = 'orimono.mix.v2'; // where levels lived before projects (Nov 2026)
+let mix: Mix = {};
+try { mix = soundMix(JSON.parse(store.getItem(MIX_KEY) ?? '{}')) ?? {}; } catch { /* ignore */ }
 
 let items: Item[] = [];
 let cur = 0; // the open fabric
@@ -104,9 +116,12 @@ try {
   const raw = JSON.parse(store.getItem(PROJECT_KEY) ?? 'null');
   const got = raw && Array.isArray(raw.fabrics) ? readProject(raw, false) : null;
   if (got && got !== 'newer') {
-    items = got.fabrics.map((p, i) => makeItem(p, got.own[i] ? p.bpm : null));
+    mix = got.mix ?? mix;
+    // (Cut before fabrics had levels of their own: they start from the table's, so they sound as they did.)
+    items = got.fabrics.map((p, i) => makeItem(p, got.own[i] ? p.bpm : null, got.mixes[i]));
+    items.forEach((it, i) => { it.before = got.before[i] ?? undefined; });
     shelf = got.shelf;
-    savedMix = got.mix;
+    for (const f of shelf.fabrics) if (f.bpm !== null) f.mix ??= mix;
     cur = got.cur;
     projectBpm = got.bpm;
     seen = got.seen;
@@ -123,8 +138,10 @@ if (!items.length) items = [makeItem(fresh())];
 
 // A link (the part of the address after "#") holds one fabric. It arrives as a new fabric at
 // the end of the table and is the one shown; nothing already here is changed. If all there is
-// here is the untouched opening fabric, the linked one takes its place, tempo and all.
-// If the very same beat (notes, groups, colours and tempo) is already on the table, as when a
+// here is the untouched opening fabric, the linked one takes its place, tempo, levels and all. Otherwise,
+// if its tempo or levels are not the table's, its bow is cut, so it sounds as it did where it was made;
+// tying the bow makes it part of this table. (neg2sode, 2 Jan 2027)
+// If the very same beat (notes, groups, colours, tempo and levels) is already on the table, as when a
 // link you shared is opened again, nothing is added: that fabric is opened instead. A link is
 // frozen when it is made, so a fabric changed since then is a different beat, and the link's
 // version arrives as a new fabric. The drawer doesn't count: a match there still lands a copy
@@ -135,7 +152,7 @@ if (location.hash.length > 1) {
   let keepLink = false; // left in the address when the beat couldn't come in yet, so a refresh brings it
   const got = unpackFabric(location.hash.slice(1));
   const blank = (p: Pattern) => p.threads.length === 16 && Object.keys(p.groups).length === 4 && p.threads.every((t) => !Object.keys(t.lanes).length);
-  const twin = got && got !== 'newer' ? items.findIndex((it) => packFabric(it.history.current, bpmOf(it)) === packFabric(got.pattern, got.bpm)) : -1;
+  const twin = got && got !== 'newer' ? items.findIndex((it) => packFabric(it.history.current, bpmOf(it), got.mix ? mixOf(it) : {}) === packFabric(got.pattern, got.bpm, got.mix ?? {})) : -1;
   if (got === 'newer') { linkFromNewer = true; keepLink = true; }
   else if (!got) arrivalNote = NOTICE.linkDamaged;
   else if (twin >= 0) {
@@ -144,9 +161,11 @@ if (location.hash.length > 1) {
   } else if (items.length === 1 && blank(items[0].history.current) && !shelf.fabrics.length) {
     items = [makeItem(got.pattern)];
     projectBpm = got.bpm;
+    mix = got.mix ?? mix;
     cur = 0;
   } else if (items.length < MAX_FABRICS) {
-    items.push(makeItem(got.pattern, got.bpm === toShow(projectBpm) ? null : got.bpm)); // another tempo: it keeps its own
+    const sameTempo = got.bpm === toShow(projectBpm), tied = sameTempo && (!got.mix || sameMix(got.mix, mix));
+    items.push(makeItem(got.pattern, tied ? null : sameTempo ? projectBpm : got.bpm, got.mix));
     cur = items.length - 1;
   } else {
     arrivalNote = NOTICE.linkTableFull;
@@ -162,15 +181,26 @@ const pattern = () => history.current;
 
 const engine = new Engine();
 
-// Row faders: one level per row, for the whole project (saved with it, not in undo).
-const MIX_KEY = 'orimono.mix.v2'; // where levels lived before projects (Nov 2026)
-let mix: Partial<Record<RowTag, RowMix>> = {};
-try { mix = savedMix ?? JSON.parse(store.getItem(MIX_KEY) ?? '{}'); } catch { /* ignore */ }
-engine.setMix(mix);
+engine.levels = (fabric) => (fabric === 0 ? mix : items.find((it) => it.id === fabric)?.mix ?? null);
+engine.applyLevels();
+/** Move a fader: the open fabric's own if its bow is cut, otherwise the table's (so of every tied fabric). */
 function setRowMix(tag: RowTag, change: Partial<RowMix>) {
-  mix = { ...mix, [tag]: { db: 0, mute: false, solo: false, ...mix[tag], ...change } };
-  engine.setMix(mix);
+  const it = items[cur];
+  setLevels(it, { [tag]: { ...levelOf(mixOf(it), tag), ...change } });
+}
+/** Set some rows' levels, where fabric `it` gets its levels from. */
+function setLevels(it: Item, some: Mix) {
+  if (it.mix) it.mix = { ...it.mix, ...some }; else mix = { ...mix, ...some };
+  engine.applyLevels();
   save();
+}
+/** Cut a fabric's bow (giving it a tempo and levels of its own) or tie it (null: the table's). */
+function setString(it: Item, own: Own | null) {
+  it.bpm = own?.bpm ?? null;
+  it.mix = own?.mix ?? null;
+  engine.applyLevels();
+  save();
+  updatePanel();
 }
 // What is playing: the open fabric, or (touring) each fabric on the table in turn. Playing tours
 // once it has been out on the table, and goes on touring inside a fabric, until Stop.
@@ -184,7 +214,10 @@ const view: ViewState = {
 };
 let lastPointer = 'mouse'; // 'touch' places the number menu a little higher
 let touchColW: number | null = null; // touch number menu open: columns hold still
-let clip: Clip | null = null;
+/** What Copy took: the whole fabric (nothing selected), or a block of cells and where it came from; if groups
+ * were picked, the groups themselves too, and if rows were, their levels. */
+let copied: { kind: 'whole'; whole: Pattern; own: Own | null }
+  | { kind: 'cells'; cells: Clip; from: Rect; groups?: GroupClip; levels?: RowMix[] } | null = null;
 let layout: Layout = computeLayout(pattern(), stage.clientWidth, stage.clientHeight);
 let shiftHeld = false;
 // After a "+" / "–" click, column widths hold still until the pointer moves, so the same number
@@ -341,14 +374,16 @@ let fineTaps = false;
  *  anything when multiplied later, also after a reload; only what is shown is rounded. */
 const exactTempo = () => (listening() ? localBpm ?? baseBpm() : baseBpm()) * tempoScale();
 const tempoReading = () => toShow(exactTempo());
-function setTempo(reading: number) {
+/** `ease`: a jump (typed, tapped) rather than a drag; out on the table the cloths then ease to their new lengths. */
+function setTempo(reading: number, ease = false) {
   if (listening()) { localBpm = reading / tempoScale(); updatePanel(); }
   else {
+    if (tableOpen) heldScale = pxPerSecond(); // the tied fabrics change length, not the scale
     if (ownTempo()) items[cur].bpm = reading; // a cut fabric: its own tempo
     else projectBpm = reading; // the table's tempo: every tied fabric plays at it
     save();
     updatePanel();
-    if (tableOpen && !tableBusy) renderTable(); // cut fabrics keep their length, so their share of the cloth changes
+    if (tableOpen && !tableBusy) { if (ease) growDue = ADD; renderTable(); }
   }
 }
 scheduler.bpm = () => (fibre && zoomGoal === 1 && !scheduler.looping ? localBpm : null) ?? bpmOf(items.find((it) => it.id === playId));
@@ -373,7 +408,7 @@ const maxRatio = () => Math.max(ratio.n, Math.floor(BPM_MAX / ratio.base + 0.001
 function setRatio(n: number, base = ratio.base, whole = false) {
   const v = Math.max(BPM_MIN, Math.min(BPM_MAX, whole ? Math.round(base * n) : Number((base * n).toFixed(6)))); // 6: no 93.60000000000001
   ratio = { base, n, gives: v };
-  setTempo(v);
+  setTempo(v, true);
 }
 function stepRatio(n: number) {
   syncRatio();
@@ -713,7 +748,9 @@ function replay(el: HTMLElement, cls: string) {
 spell('clear', true);
 spell('undo', false);
 spell('redo', false);
-for (const id of ['clear', 'undo', 'redo']) $(id).addEventListener('animationend', (e) => {
+spell('copy', false);
+spell('paste', false);
+for (const id of ['clear', 'undo', 'redo', 'copy', 'paste']) $(id).addEventListener('animationend', (e) => {
   const b = $(id);
   if (e.target === b.lastElementChild) b.classList.remove('swept', 'nudged');
 });
@@ -982,6 +1019,7 @@ function updateLevel() {
   document.body.classList.toggle('at-table', tableOpen);
   $<HTMLButtonElement>('undo').disabled = tableOpen || !history.canUndo;
   $<HTMLButtonElement>('redo').disabled = tableOpen || !history.canRedo;
+  updateCopyPaste();
   $('zoom-pop').hidden = true;
   $('clear').title = inside
     ? 'Clear the notes in this region. (Undoable)'
@@ -1082,12 +1120,15 @@ $('undo').onclick = () => stepHistory(true);
 $('redo').onclick = () => stepHistory(false);
 $('tool-draw').onclick = () => setTool('draw');
 $('tool-select').onclick = () => setTool('select');
-// A short note at the bottom of the screen that goes away by itself.
+// A short note at the bottom of the screen that goes away by itself. `high`: just under the toolbar
+// instead, clear of the group bars, when those are what may be pressed next.
 let toastTimer = 0;
-function toast(text: string, ms = 2000) {
+function toast(text: string, ms = 2000, high = false) {
   let el = document.getElementById('toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.append(el); }
   el.textContent = text;
+  el.style.top = high ? `${$('panel').getBoundingClientRect().bottom + 10}px` : '';
+  el.style.bottom = high ? 'auto' : '';
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => el!.remove(), ms);
 }
@@ -1185,10 +1226,10 @@ const canShare = () => typeof navigator.share === 'function';
 $('share').onclick = async () => {
   // The beat is taken as it is at this moment: the link is frozen, and later changes stay here.
   const snap = structuredClone(pattern());
-  const url = `${location.origin}${location.pathname}#${packFabric(snap, bpmOf(items[cur]))}`;
+  const url = `${location.origin}${location.pathname}#${packFabric(snap, bpmOf(items[cur]), mixOf(items[cur]))}`;
   // The first time, say what a link holds.
   const first = !store.getItem(SHARED_KEY);
-  const holds = 'It shares only the beat: this fabric\'s notes and tempo, as they are now.';
+  const holds = 'It holds only this fabric: its notes, tempo and row levels, as they are now.';
   if (canShare()) {
     try {
       await navigator.share({ title: 'Orimono', url });
@@ -1325,14 +1366,14 @@ function exportParts(): { parts: Part[]; names: string[]; what: string; stem: st
   const day = fileName().slice(0, -FILE_EXT.length);
   if (tableOpen && items.length > 1) {
     return {
-      parts: items.map((it) => ({ pattern: it.history.current, bpm: bpmOf(it) })),
+      parts: items.map((it) => ({ pattern: it.history.current, bpm: bpmOf(it), fabric: it.id })),
       names: items.map((_, i) => `Fabric ${i + 1}`),
       what: `all ${items.length} fabrics`,
       stem: `${day}-table`,
     };
   }
   const i = tableOpen ? Math.max(0, tableSel) : cur;
-  return { parts: [{ pattern: items[i].history.current, bpm: bpmOf(items[i]) }], names: [], what: items.length > 1 ? `fabric ${i + 1}` : 'the fabric', stem: `${day}-fabric-${i + 1}` };
+  return { parts: [{ pattern: items[i].history.current, bpm: bpmOf(items[i]), fabric: items[i].id }], names: [], what: items.length > 1 ? `fabric ${i + 1}` : 'the fabric', stem: `${day}-fabric-${i + 1}` };
 }
 let exporting = false;
 /** WAV: rendered offline with the same sounds and levels as Play, as a seamless loop (what rings
@@ -1469,10 +1510,9 @@ let closeNew = () => {};
     if (items.length === 1) {
       // The only fabric: a clean start all round, tempo and row levels too.
       projectBpm = fresh().bpm;
-      items[0].bpm = null;
       mix = {};
-      engine.setMix(mix);
-      save();
+      items[0].before = undefined;
+      setString(items[0], null);
       updateLevel();
     }
     close();
@@ -1625,7 +1665,7 @@ let letGoTempo = () => {}; // drop a drag, a run of taps or typing on the tempo
   };
   input.addEventListener('blur', () => {
     const v = parseFloat(input.value);
-    if (!Number.isNaN(v)) setTempo(clampBpm(toShow(v)));
+    if (!Number.isNaN(v)) setTempo(clampBpm(toShow(v)), true);
     input.hidden = true;
   });
 }
@@ -1642,7 +1682,7 @@ function button(label: string, onClick: () => void, opts: { disabled?: boolean; 
 }
 
 function mixLine(tag: RowTag) {
-  const m = { db: 0, mute: false, solo: false, ...mix[tag] };
+  const m = levelOf(mixOf(items[cur]), tag);
   const line = document.createElement('div');
   line.className = 'mix-line';
   const name = document.createElement('span');
@@ -1661,7 +1701,7 @@ function mixLine(tag: RowTag) {
   fader.oninput = set;
   fader.ondblclick = () => { fader.value = '0'; set(); };
   const toggle = (label: string, key: 'mute' | 'solo', title: string) => {
-    const b = button(label, () => { setRowMix(tag, { [key]: !mix[tag]?.[key] }); b.classList.toggle('on', !!mix[tag]?.[key]); });
+    const b = button(label, () => { setRowMix(tag, { [key]: !levelOf(mixOf(items[cur]), tag)[key] }); b.classList.toggle('on', levelOf(mixOf(items[cur]), tag)[key]); });
     b.classList.add('mix-toggle');
     b.classList.toggle('on', m[key]);
     b.title = title;
@@ -1728,6 +1768,13 @@ function showActions() {
     // Row actions: a fader per selected row, with mute and solo.
     actions.classList.add('mix');
     const [r0, r1] = view.rowSel;
+    if (items[cur].mix) {
+      // As the tempo reads "own": its bow is cut, so these faders are this fabric's alone.
+      const own = document.createElement('small');
+      own.className = 'mix-own';
+      own.textContent = 'own levels';
+      actions.append(own);
+    }
     for (let ri = r0; ri <= r1; ri++) actions.append(mixLine(ROWS[ri]));
     actions.hidden = false;
     const w = actions.offsetWidth, h = actions.offsetHeight;
@@ -1781,15 +1828,107 @@ function doClearRect() {
   history.apply(zoomRect(clearRect(pattern(), area), area, 1));
   guideHeard('cleared');
 }
+// Copy and Paste, by button or ⌘C / ⌘V: the same for both. (neg2sode, 2 Jan 2027: in the toolbar after
+// user interviews, as repeating a part is at the heart of how people make music.)
+/** Off inside a region, as Select is; Paste also until something has been copied. */
+function updateCopyPaste() {
+  const off = tableOpen || (!!fibre && zoomGoal === 1);
+  $<HTMLButtonElement>('copy').disabled = off;
+  $<HTMLButtonElement>('paste').disabled = off || !copied;
+}
+/** Copy the selection, or the whole fabric if nothing is selected. Picked groups are copied as groups
+ * (length and colour too), picked rows with their levels. */
 function doCopy() {
-  const r = selRect();
-  if (r) clip = copyRect(pattern(), r);
-  showActions();
+  if (fibre || tableOpen) return;
+  const r = selRect(), p = pattern(), it = items[cur];
+  let said = 'Selection copied.';
+  if (!r) {
+    copied = { kind: 'whole', whole: structuredClone(p), own: ownOf(it) };
+    said = 'Whole fabric copied.';
+  } else {
+    copied = { kind: 'cells', cells: copyRect(p, r), from: { ...r } };
+    if (view.groupSel) {
+      const [a, b] = view.groupSel;
+      copied.groups = copyGroups(p, a, b);
+      said = b > a ? `${b - a + 1} groups copied.` : 'Group copied.';
+    } else if (view.rowSel) {
+      copied.levels = ROWS.slice(r.r0, r.r1 + 1).map((t) => levelOf(mixOf(it), t));
+      said = r.r1 > r.r0 ? 'Rows copied, with their levels.' : 'Row copied, with its level.';
+    }
+  }
+  updateCopyPaste();
+  replay($('copy'), 'nudged');
+  toast(said, 2000, true);
 }
+/** What each kind of copy does when pasted:
+ *  - a whole fabric takes the place of the open one, whatever is selected, and is tied or cut as the copied
+ *    one was: cut, it brings its own tempo and levels;
+ *  - groups take the place of the picked groups, or with nothing selected are added at the front;
+ *  - rows onto picked rows bring their levels, then their notes, as two steps: one undo keeps the levels;
+ *  - anything else is notes, landing at the selection's top left. What the selection leaves open stays as
+ *    it was copied: in picked groups the rows, in picked rows the threads, and with nothing selected both. */
 function doPaste() {
-  const r = selRect();
-  if (r && clip) history.apply(pasteClip(pattern(), clip, r.t0, r.r0));
+  if (fibre || tableOpen || !copied) return;
+  history.end();
+  const before = history.current, it = items[cur];
+  let said = '', sorry = '';
+  if (copied.kind === 'whole') {
+    const now = ownOf(it), own = copied.own;
+    const strung = now && own ? now.bpm === own.bpm && sameMix(now.mix, own.mix) : now === own;
+    const next = { ...structuredClone(copied.whole), bpm: before.bpm };
+    const noted = JSON.stringify(next) !== JSON.stringify(before);
+    if (!strung || (noted && it.before)) {
+      // Its string, and what it had of its own before it was tied, belonged to the fabric that was here.
+      let other = { own, before: undefined as Own | undefined };
+      const swap = () => { const was = { own: ownOf(it), before: it.before }; it.before = other.before; setString(it, other.own); other = was; };
+      history.apply(next, swap);
+      swap();
+    } else if (noted) history.apply(next);
+    else sorry = 'This is already the fabric you copied. Go to another one, then Paste.';
+    if (!sorry) clearSelection();
+  } else if (copied.groups && (view.groupSel || !selRect())) {
+    const at = view.groupSel ?? undefined, next = pasteGroups(before, copied.groups, at);
+    const size = copied.groups.reduce((n, g) => n + g.lanes.length, 0), rs = runs(before);
+    const full = before.threads.length + size - (at ? rs[at[1]].end - rs[at[0]].start : 0) > MAX_THREADS;
+    if (full || !canGrow(next)) sorry = 'There\u2019s no room for it on this screen. Take some threads out first, then Paste.';
+    else if (next === before) sorry = 'It\u2019s already here. Select another group, or nothing to add it at the front, then Paste.';
+    else {
+      history.apply(next);
+      clearSelection();
+      if (at) { view.groupSel = [at[0], at[0] + copied.groups.length - 1]; showActions(); } // what was pasted stays picked
+    }
+  } else {
+    const r = selRect(), { cells, from, levels } = copied;
+    const r0 = r && !view.groupSel ? r.r0 : from.r0;
+    let levelled = false;
+    if (levels && view.rowSel) {
+      let other: Mix = Object.fromEntries(levels.flatMap((l, i) => (ROWS[r0 + i] ? [[ROWS[r0 + i], l]] : [])));
+      // Swap these rows' levels for what they were (on undo) or became (on redo).
+      const swap = () => { const was = mixOf(it), put = other; other = Object.fromEntries((Object.keys(put) as RowTag[]).map((t) => [t, levelOf(was, t)])); setLevels(it, put); };
+      if (!sameMix({ ...mixOf(it), ...other }, mixOf(it))) {
+        levelled = true;
+        history.apply({ ...before }, swap); // the same notes, as a step of its own
+        swap();
+      }
+    }
+    const t0 = r && !view.rowSel ? r.t0 : from.t0, here = history.current, next = pasteClip(here, cells, t0, r0);
+    const noted = JSON.stringify(next) !== JSON.stringify(here);
+    if (noted) history.apply(next);
+    if (noted && !view.rowSel) {
+      // What was pasted is picked where it landed, so it can be dragged on from there.
+      clearSelection();
+      view.rect = { t0, t1: Math.min(here.threads.length, t0 + cells[0].length) - 1, r0, r1: Math.min(ROWS.length, r0 + cells.length) - 1 };
+    }
+    if (levelled && noted) said = 'Levels and notes pasted. Undo once to keep just the levels.';
+    if (!levelled && !noted) sorry = 'It\u2019s already here. Select where it should go, then Paste.';
+    showActions(); // the faders, if they show
+  }
+  if (sorry) { toast(sorry, 4000, true); return; }
+  if (said) toast(said, 4000, true);
+  replay($('paste'), 'nudged');
 }
+$('copy').onclick = doCopy;
+$('paste').onclick = doPaste;
 
 // ---------------------------------------------------------------- fabrics: the table
 
@@ -2135,13 +2274,21 @@ const endLasso = () => {
 table.addEventListener('pointerup', endLasso);
 table.addEventListener('pointercancel', endLasso);
 
-/** How wide a second of music is on the table: a thread at the table's tempo is about 22 px,
- * less if the longest fabric would not fit on one line. */
+// How wide a second of music is on the table. It depends on the window, not on the tempo, so turning the
+// knob changes the length of every tied fabric and leaves the cut ones alone. At 72 BPM a whole number of
+// 16-thread fabrics fills a line: two on a phone, about four on a laptop, more on a wider screen. Everything
+// is smaller only if the longest fabric would not fit on a line; turned up again afterwards, the tempo
+// then doesn't scale it back (heldScale) until the table is next opened, resized, or has other fabrics
+// on it: speeding up must never make a cut fabric longer. (neg2sode, 2 Jan 2027)
 const tableRoom = () => Math.max(200, table.clientWidth - 36 - 72);
+const LINE_PX = 300; // about how wide one of those fabrics should be
+let heldScale = Infinity, heldFor = '';
 function pxPerSecond() {
-  const room = tableRoom();
-  const longest = Math.max(...items.map((it) => it.history.current.threads.length * threadSeconds(bpmOf(it))));
-  return Math.min(22 / threadSeconds(projectBpm), room / longest);
+  const room = tableRoom(), each = room / Math.max(2, Math.round(room / LINE_PX));
+  const secs = items.map((it) => it.history.current.threads.length * threadSeconds(bpmOf(it)));
+  const now = `${room} ${items.map((it) => `${it.id}:${it.history.current.threads.length}:${it.bpm}`).join()}`;
+  if (now !== heldFor) { if (heldFor && tableOpen && !tableBusy) heldScale = Infinity; heldFor = now; }
+  return Math.min(each / (16 * threadSeconds(DEFAULT_BPM)), room / Math.max(...secs), heldScale);
 }
 // Exactly its length in time, however short: the shuttle keeps one speed over every fabric.
 const clothWidth = (it: Item, pps: number) => Math.max(6, Math.round(it.history.current.threads.length * threadSeconds(bpmOf(it)) * pps));
@@ -2257,8 +2404,8 @@ function renderTable() {
     if (w < 44) card.classList.add('narrow');
     const picked = i === tableSel && picks.size < 2; // the bow is cut or tied one fabric at a time
     const label = () => {
-      tie.title = !picked ? "A bow in the tie to the table's tempo. Pick the fabric's number to cut or tie it"
-        : it.bpm === null ? 'Cut: this fabric keeps a tempo of its own (set it inside, with the tempo knob)' : `Tie: follow the table's tempo again (its own is ${toShow(it.bpm)} BPM)`;
+      tie.title = !picked ? "A bow in the tie to the table's tempo and levels. Pick the fabric's number to cut or tie it"
+        : it.bpm === null ? (it.before ? `Cut: back to its own tempo (${toShow(it.before.bpm)} BPM) and levels` : 'Cut: this fabric keeps a tempo and row levels of its own (set them inside)') : `Tie: follow the table's tempo and levels again (its own tempo is ${toShow(it.bpm)} BPM)`;
       tie.dataset.mark = it.bpm === null ? SCISSORS : '⋈';
       n.title = `Fabric ${i + 1}, ${lengthOf(it)}${it.bpm !== null ? `, own tempo ${toShow(it.bpm)} BPM` : ''}. Tap to pick; drag to move it, onto the drawer for a copy, or onto the bin`;
     };
@@ -2332,16 +2479,17 @@ function renderTable() {
         return;
       }
       tie.classList.remove('armed');
-      // Cutting keeps the tempo it had, so nothing moves: only the bow comes undone (or is tied).
+      // Cutting keeps the tempo and levels it had, so nothing moves: only the bow comes undone (or is tied).
+      // If it had a tempo and levels of its own before it was tied, it gets them back.
       pull(0);
-      it.bpm = it.bpm === null ? projectBpm : null;
+      const had = it.before;
+      it.before = ownOf(it) ?? undefined;
+      setString(it, it.bpm === null ? had ?? { bpm: projectBpm, mix } : null);
       card.classList.toggle('cut', it.bpm !== null);
       tiedAt = it.bpm === null ? { id: it.id, t: performance.now() } : null;
       swing();
       label();
-      save();
-      updatePanel();
-      if (it.bpm === null || growDue !== null) growSoon(it.id); // (cut again at once: it still has the table's length to take)
+      if (it.bpm === null || had || growDue !== null) growSoon(it.id);
     });
     tie.addEventListener('click', (e) => e.stopPropagation());
     lane.append(art, tie, n);
@@ -2597,7 +2745,7 @@ drawer.querySelector<HTMLElement>('.drawer-lip')!.onclick = () => setDrawer(!dra
 // last lies on top. One put in without a place (into the shut drawer, or from an old save) goes
 // to the first free place, reading row by row.
 const SHELF_DEPTH = 220, SHELF_EDGE = 14;
-const storedW = (f: Stored) => Math.max(26, Math.min(220, Math.round(f.pattern.threads.length * 5 * (projectBpm / (f.bpm ?? projectBpm)))));
+const storedW = (f: Pick<Stored, 'pattern' | 'bpm'>) => Math.max(26, Math.min(220, Math.round(f.pattern.threads.length * 5 * (DEFAULT_BPM / (f.bpm ?? projectBpm)))));
 function freeSpot(w: number): { x: number; y: number } {
   const taken = shelf.fabrics.filter((f) => f.x !== undefined).map((f) => ({ x: f.x!, y: f.y!, w: storedW(f) }));
   const rows = [0, 1, 2].map((k) => SHELF_EDGE + k * (SHELF_H + 12));
@@ -2707,7 +2855,7 @@ function dragStored(el: HTMLCanvasElement, i: number) {
     }
     if (to < 0 || items.length >= MAX_FABRICS) return;
     const f = shelf.fabrics[i], open = items[cur].id;
-    const made = makeItem(structuredClone(f.pattern), f.bpm);
+    const made = makeItem(structuredClone(f.pattern), f.bpm, f.mix);
     items.splice(to, 0, made);
     flip();
     cur = items.findIndex((x) => x.id === open);
@@ -2726,7 +2874,7 @@ function dragStored(el: HTMLCanvasElement, i: number) {
 function storeFabric(i: number, at?: DOMRect) {
   const it = items[i];
   if (!it) return;
-  const f: Stored = { pattern: structuredClone(it.history.current), bpm: it.bpm };
+  const f: Stored = { pattern: structuredClone(it.history.current), bpm: it.bpm, ...(it.mix ? { mix: it.mix } : {}) };
   shelf.fabrics.push({ ...f, ...(at && drawer.classList.contains('open') ? inShelf(at) : freeSpot(storedW(f))) });
   save();
   pickCard(i);
@@ -2736,7 +2884,7 @@ function storeFabric(i: number, at?: DOMRect) {
 function storeFabrics(ids: number[], at?: DOMRect) {
   let spot = at && drawer.classList.contains('open') ? inShelf(at) : null;
   for (const it of items.filter((x) => ids.includes(x.id))) {
-    const f: Stored = { pattern: structuredClone(it.history.current), bpm: it.bpm };
+    const f: Stored = { pattern: structuredClone(it.history.current), bpm: it.bpm, ...(it.mix ? { mix: it.mix } : {}) };
     const w = storedW(f);
     shelf.fabrics.push({ ...f, ...(spot ?? freeSpot(w)) });
     if (spot) spot = { x: spot.x + w + 10, y: spot.y };
@@ -2986,7 +3134,7 @@ function dragCard(card: HTMLElement, i: number) {
 // then is anything gone for good. The bin is kept in the browser, apart from the project, so a
 // project file opened or saved never carries it. (neg2sode, 9 Dec 2026: a plain grey can, between the old line bin and the Mac's; until then the bin asked
 // "Delete it?" at every drop, and it only showed while a fabric was carried.)
-interface Binned { pattern: Pattern; bpm: number | null; from: 'table' | 'drawer'; at: number; x?: number; y?: number }
+interface Binned { pattern: Pattern; bpm: number | null; mix?: Mix; before?: Own; from: 'table' | 'drawer'; at: number; x?: number; y?: number }
 const BIN_KEY = 'orimono.bin.v1';
 let bin: Binned[] = [];
 try {
@@ -2995,7 +3143,7 @@ try {
     const p = b && parse(b.pattern);
     if (!p) continue;
     const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
-    bin.push({ pattern: p, bpm: num(b.bpm) ? b.bpm : null, from: b.from === 'drawer' ? 'drawer' : 'table', at: num(b.at) ? b.at : 1e9, ...(num(b.x) && num(b.y) ? { x: b.x, y: b.y } : {}) });
+    bin.push({ pattern: p, bpm: num(b.bpm) ? b.bpm : null, ...(num(b.bpm) ? { mix: soundMix(b.mix) ?? mix } : {}), ...(soundOwn(b.before) ? { before: soundOwn(b.before)! } : {}), from: b.from === 'drawer' ? 'drawer' : 'table', at: num(b.at) ? b.at : 1e9, ...(num(b.x) && num(b.y) ? { x: b.x, y: b.y } : {}) });
   }
 } catch { /* a broken bin is an empty bin */ }
 function saveBin() { if (!stale) store.setItem(BIN_KEY, JSON.stringify(bin)); }
@@ -3041,7 +3189,7 @@ function binFabrics(gone: Item[]) {
   gone = gone.filter((x) => items.includes(x));
   if (!gone.length) return;
   if (items.length - gone.length < 1) return shakeBin();
-  for (const it of gone) bin.push({ pattern: structuredClone(it.history.current), bpm: it.bpm, from: 'table', at: items.indexOf(it) });
+  for (const it of gone) bin.push({ pattern: structuredClone(it.history.current), bpm: it.bpm, ...(it.mix ? { mix: it.mix } : {}), ...(it.before ? { before: it.before } : {}), from: 'table', at: items.indexOf(it) });
   saveBin();
   deleteFabrics(gone);
   drawBin();
@@ -3051,7 +3199,7 @@ function binFabrics(gone: Item[]) {
 function binStored(f: Stored) {
   const i = shelf.fabrics.indexOf(f);
   if (i < 0) return;
-  bin.push({ pattern: f.pattern, bpm: f.bpm, from: 'drawer', at: i, ...(f.x !== undefined && f.y !== undefined ? { x: f.x, y: f.y } : {}) });
+  bin.push({ pattern: f.pattern, bpm: f.bpm, ...(f.mix ? { mix: f.mix } : {}), from: 'drawer', at: i, ...(f.x !== undefined && f.y !== undefined ? { x: f.x, y: f.y } : {}) });
   saveBin();
   deleteStored(i);
   drawBin();
@@ -3065,14 +3213,14 @@ function putBack(k: number) {
   if (b.from === 'table') {
     if (items.length >= MAX_FABRICS) return binNote(`The table is full (${MAX_FABRICS} fabrics), so this can't go back yet. Throw another one away first, or put it in the drawer.`);
     const open = items[cur].id, to = Math.min(b.at, items.length);
-    items.splice(to, 0, makeItem(b.pattern, b.bpm));
+    items.splice(to, 0, { ...makeItem(b.pattern, b.bpm, b.mix), before: b.before });
     cur = items.findIndex((x) => x.id === open);
     bin.splice(k, 1);
     flip();
     save();
     pickCard(to);
   } else {
-    shelf.fabrics.push({ pattern: b.pattern, bpm: b.bpm, ...(b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : freeSpot(storedW(b))) });
+    shelf.fabrics.push({ pattern: b.pattern, bpm: b.bpm, ...(b.mix ? { mix: b.mix } : {}), ...(b.x !== undefined && b.y !== undefined ? { x: b.x, y: b.y } : freeSpot(storedW(b))) });
     bin.splice(k, 1);
     save();
     gulp();
@@ -3160,7 +3308,7 @@ function addFabric() {
 /** A copy right after the original: this is how a fabric is repeated, or varied. */
 function duplicateFabric(i: number) {
   if (items.length >= MAX_FABRICS) return;
-  items.splice(i + 1, 0, makeItem(structuredClone(items[i].history.current), items[i].bpm));
+  items.splice(i + 1, 0, makeItem(structuredClone(items[i].history.current), items[i].bpm, items[i].mix));
   if (cur > i) cur++;
   flip();
   save();
@@ -3179,7 +3327,7 @@ function clearTable() {
   playStart = null;
   projectBpm = fresh().bpm;
   mix = {};
-  engine.setMix(mix);
+  engine.applyLevels();
   renderer.reset();
   save();
   pickCard(-1);
@@ -3221,6 +3369,7 @@ function openTable() {
   stage.style.overflow = 'hidden';
   seen = true;
   save();
+  heldScale = Infinity; // a fresh look: the scale is worked out anew
   tableOpen = tableBusy = true;
   touring = scheduler.playing; // from here on the whole table plays
   diveSize = { w: stage.clientWidth, h: stage.clientHeight }; // as it is now, before the drawer comes
@@ -3313,6 +3462,8 @@ type Gesture =
   // `clearing`: pressed while something was already picked. A tap (no move to another cell,
   // row or group) then only clears it; a drag starts a new selection as usual.
   | { kind: 'rect'; ti: number; ri: number; clearing?: boolean }
+  // Dragging from inside the box moves its beats. p0: the pattern as it was picked up.
+  | { kind: 'beats-move'; ti: number; ri: number; from: Rect; p0: Pattern; moved: boolean }
   | { kind: 'tap-in'; region: Rect }
   | { kind: 'band-select'; anchor: number; clearing?: boolean }
   | { kind: 'row-select'; anchor: number; clearing?: boolean }
@@ -3320,6 +3471,12 @@ type Gesture =
   | { kind: 'strip'; target: Target | { kind: 'num'; ti: number } };
 
 let gesture: Gesture | null = null;
+/** Whether a cell is in the box of selected cells, and the box holds beats that have somewhere to go. */
+function canMoveFrom(ti: number, ri: number) {
+  const r = view.rect;
+  return !!r && ti >= r.t0 && ti <= r.t1 && ri >= r.r0 && ri <= r.r1
+    && (r.t1 - r.t0 + 1 < pattern().threads.length || r.r1 - r.r0 + 1 < ROWS.length) && hasBeats(pattern(), r);
+}
 let lastPreview = 0;
 
 function point(e: PointerEvent) {
@@ -3333,7 +3490,7 @@ function preview(row: RowTag, v: number) {
   if (now - lastPreview < 35) return; // a fast swipe shouldn't machine-gun
   lastPreview = now;
   engine.resume();
-  engine.play(row, v, undefined, true);
+  engine.play(row, v, undefined, true, 1, items[cur].id);
 }
 
 function paint(ti: number, ri: number, slot: number, mode: 'fill' | 'erase') {
@@ -3378,6 +3535,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   if (t.kind === 'cell') {
     if (selecting()) {
+      if (canMoveFrom(t.col, t.ri)) { gesture = { kind: 'beats-move', ti: t.col, ri: t.ri, from: { ...view.rect! }, p0: pattern(), moved: false }; return; }
       if (anySel()) { gesture = { kind: 'rect', ti: t.col, ri: t.ri, clearing: true }; return; }
       view.groupSel = null;
       view.rowSel = null;
@@ -3472,7 +3630,7 @@ canvas.addEventListener('pointermove', (e) => {
     const into = !fibre && !selecting() && t.kind === 'cell' && zoomOf(pattern(), t.ti, ROWS[t.ri]) > 1;
     view.hoverRegion = into && t.kind === 'cell' ? regionAt(pattern(), t.ti, t.ri) : null;
     view.hover = diving() || (selecting() && t.kind === 'cell') ? { kind: 'none' } : t;
-    canvas.style.cursor = into ? 'zoom-in' : t.kind === 'out' ? 'zoom-out' : t.kind === 'none' ? 'default' : t.kind === 'label' ? 'pointer' : t.kind === 'band' && selecting() ? 'grab' : t.kind === 'band' ? 'copy' : 'pointer';
+    canvas.style.cursor = into ? 'zoom-in' : selecting() && t.kind === 'cell' && canMoveFrom(t.col, t.ri) ? 'grab' : t.kind === 'out' ? 'zoom-out' : t.kind === 'none' ? 'default' : t.kind === 'label' ? 'pointer' : t.kind === 'band' && selecting() ? 'grab' : t.kind === 'band' ? 'copy' : 'pointer';
     return;
   }
   const g = gesture;
@@ -3496,6 +3654,19 @@ canvas.addEventListener('pointermove', (e) => {
       const v = Math.max(0.12, Math.min(1, Math.abs(dx) / 70));
       history.apply(setHit(pattern(), g.ti, ROWS[g.ri], { v, mine: true }, g.slot));
     }
+  } else if (g.kind === 'beats-move') {
+    if (pattern() !== g.p0 || !view.rect) { gesture = null; groupPreview = null; return; } // undone or let go (Esc) meanwhile
+    if (t.kind === 'cell') {
+      // Drawn as they will be if let go now; the box stops at the edges of the grid.
+      const f = g.from, n = g.p0.threads.length;
+      const dt = Math.max(-f.t0, Math.min(n - 1 - f.t1, t.col - g.ti)), dr = Math.max(-f.r0, Math.min(ROWS.length - 1 - f.r1, t.ri - g.ri));
+      if (t.col !== g.ti || t.ri !== g.ri) g.moved = true;
+      if (view.rect.t0 !== f.t0 + dt || view.rect.r0 !== f.r0 + dr) {
+        view.rect = { t0: f.t0 + dt, t1: f.t1 + dt, r0: f.r0 + dr, r1: f.r1 + dr };
+        groupPreview = dt || dr ? moveBeats(g.p0, f, dt, dr) : null;
+      }
+    }
+    if (g.moved) canvas.style.cursor = 'grabbing';
   } else if (g.kind === 'rect') {
     if (t.kind === 'cell') {
       if (g.clearing && t.col === g.ti && t.ri === g.ri) return;
@@ -3553,13 +3724,20 @@ function endGesture(e: PointerEvent) {
   } else if (g.kind === 'pluck') {
     const hit = getHit(pattern(), g.ti, ROWS[g.ri], g.slot);
     const v = hit?.v ?? g.v0;
-    engine.play(ROWS[g.ri], v, undefined, true);
+    engine.play(ROWS[g.ri], v, undefined, true, 1, items[cur].id);
     const id = pattern().threads[g.ti].id;
     const amp = (view.hold?.dx ?? 0) * 0.6;
     if (g.slot === 0) renderer.pluck(id, amp, 0.12 + 0.12 * v, 6);
     else renderer.pluckFibre(id, ROWS[g.ri], g.slot, amp, 0.12 + 0.12 * v, 6);
     view.hold = null;
     history.end();
+  } else if (g.kind === 'beats-move') {
+    const next = groupPreview;
+    groupPreview = null;
+    if (pattern() !== g.p0 || !view.rect) return;
+    if (!g.moved) clearSelection(); // a tap lets them go, as with anything picked
+    else if (e.type === 'pointercancel') view.rect = g.from; // taken over by the browser: back as it was
+    else if (next) history.apply(next); // one undo step; the beats stay picked where they landed
   } else if (g.kind === 'band-move') {
     groupPreview = null;
     if (g.moved && e.type === 'pointercancel') {
@@ -3632,8 +3810,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') spacePressed(e);
   else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); stepHistory(!e.shiftKey); }
   else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); doDuplicate(); }
-  else if (mod && e.key.toLowerCase() === 'c') { if (!fibre) doCopy(); }
-  else if (mod && e.key.toLowerCase() === 'v') { if (!fibre) doPaste(); }
+  else if (mod && e.key.toLowerCase() === 'c') doCopy();
+  else if (mod && e.key.toLowerCase() === 'v') doPaste();
   else if (mod) return;
   else if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
@@ -3733,8 +3911,7 @@ function tick() {
   $('zoom').title = tableOpen ? 'Into the picked fabric (Enter)' : inside ? 'Back to the threads (Esc)'
     : hasSel ? 'Go inside the selection: split it into fibres (Enter)'
     : items.length > 1 ? 'Left: on to the next fabric. Right: out to all the fabrics' : 'Out to the table of fabrics';
-  const anySolo = ROWS.some((t) => mix[t]?.solo);
-  const quiet = ROWS.map((t) => !!mix[t]?.mute || (anySolo && !mix[t]?.solo));
+  const its = mixOf(items[cur]), quiet = ROWS.map((t) => !audible(its, t));
   renderer.draw(p, layout, { ...view, rect: selRect(), quiet, endX: endAnchor?.x, full: !roomForCell() });
 }
 
@@ -4080,7 +4257,7 @@ function guideThread(id: number, time: number) {
   if (!next || next.id !== id || time < g.ready || time < g.lastPop + g.minSep) return;
   g.queue.shift();
   g.lastPop = time;
-  engine.play(next.row, next.v, time);
+  engine.play(next.row, next.v, time, false, 1, items[cur].id);
   atAudio(time, () => guidePop(next.id, next.row, next.v));
   const d = scheduler.threadDur(), n = p.threads.length, i = p.threads.findIndex((t) => t.id === id);
   // Pan on to the second view between the last note of the first and the first of the second.
@@ -4370,6 +4547,6 @@ Object.assign(window, {
   orimonoSound: () => ({
     audio: engine.ctx.state, clock: engine.ctx.currentTime, sampleRate: engine.ctx.sampleRate, soundsLoaded: engine.loaded,
     ...engine.info(), playing: scheduler.playing, tempo: scheduler.bpm?.(), fabrics: items.length,
-    quietRows: ROWS.filter((t) => mix[t]?.mute || (ROWS.some((x) => mix[x]?.solo) && !mix[t]?.solo)), levels: mix,
+    quietRows: ROWS.filter((t) => !audible(mixOf(items[cur]), t)), levels: mixOf(items[cur]),
   }),
 });
